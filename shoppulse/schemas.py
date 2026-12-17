@@ -10,8 +10,7 @@ import hashlib
 
 from pyspark.sql import Column
 from pyspark.sql import functions as F
-from pyspark.sql.types import (DoubleType, LongType, StringType, StructField,
-                               StructType)
+from pyspark.sql.types import DoubleType, LongType, StringType, StructField, StructType
 
 EVENT_TYPES = ("view", "cart", "remove_from_cart", "purchase")
 

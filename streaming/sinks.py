@@ -27,6 +27,7 @@ CASSANDRA_TABLES = {
     "alerts": "alerts_by_day",
     "live_sessions": "live_sessions",
     "sessions_closed": "sessions_closed",
+    "category_summary": "category_summary_live",
 }
 
 

@@ -20,6 +20,7 @@ def lake(tmp_path_factory):
         "SHOPPULSE_STREAM_INPUT_DIR": str(base / "stream_in"),
         "SHOPPULSE_RAW_ROOT": str(base / "raw"),
         "SHOPPULSE_WAREHOUSE_DIR": str(base / "warehouse"),
+        "SHOPPULSE_REPORT_DIR": str(base / "reports"),
         "SHOPPULSE_SHUFFLE_PARTITIONS": "2",
     })
     return base
@@ -46,6 +47,7 @@ def cfg(lake):
 def make_events(spark, rows):
     """rows: list of (ts, type, product_id, user_id, session, price[, category_code, brand])."""
     from pyspark.sql import functions as F
+
     from shoppulse.schemas import event_id_col, parse_event_time
     full = [(r + (None, None))[:8] if len(r) == 6 else r for r in rows]
     df = spark.createDataFrame(full, "event_time string, event_type string, product_id long, user_id long, "

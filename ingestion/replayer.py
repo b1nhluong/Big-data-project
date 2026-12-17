@@ -1,8 +1,8 @@
 """[TV1] Phát lại sự kiện REES46 theo đúng nhịp thời gian vào Kafka (hoặc thư mục file).
 
 Tính năng
-  --speed N          tua nhanh N lần (0 = gửi nhanh nhất có thể)
-  --rewrite-time     dời mốc thời gian về "bây giờ" để dashboard trông như trực tiếp
+  --speed N          chỉ tua nhanh nhịp gửi (0 = nhanh nhất); giữ giờ sự kiện gốc
+  --rewrite-time     chỉ demo local với --sink files và --out-dir tách khỏi luồng kiểm chứng
   --burst-*          mô phỏng flash sale: trong khoảng thời gian chỉ định tốc độ x factor
   --duplicate-rate / --late-rate / --max-late-s   bơm lỗi (ingestion/chaos.py)
   --sink kafka|files --format json|avro
@@ -21,12 +21,15 @@ import glob
 import io
 import json
 import logging
+import math
 import os
 import signal
 import time
 import uuid
+from collections.abc import Iterator
 from datetime import datetime, timezone
-from typing import Iterator
+from itertools import chain
+from pathlib import Path
 
 import pandas as pd
 
@@ -74,7 +77,6 @@ def read_events(pattern: str, chunksize: int = 50_000, max_events: int | None = 
 
 def to_message(rec: dict, time_offset_s: float, speed: float, t0: float) -> dict:
     orig = normalize_time_str(str(rec["event_time"]))
-    event_id = event_id_py(orig, rec["event_type"], rec["product_id"], rec["user_id"], rec["user_session"])
     if time_offset_s or speed:
         # co giãn thời gian: t' = t0' + (t - t0) / speed  (giữ khoảng cách tương đối)
         scaled = rec["_ts"] if not speed else t0 + (rec["_ts"] - t0) / speed
@@ -82,6 +84,9 @@ def to_message(rec: dict, time_offset_s: float, speed: float, t0: float) -> dict
         event_time = new_ts.strftime(TIME_FMT)
     else:
         event_time = orig
+    # Tính event_id theo event_time thực phát để luôn khớp shoppulse.schemas.event_id_col()
+    # và không tạo cùng event_id ở hai event_date khác nhau khi demo --rewrite-time.
+    event_id = event_id_py(event_time, rec["event_type"], rec["product_id"], rec["user_id"], rec["user_session"])
     return {
         "event_id": event_id, "event_time": event_time, "event_type": rec["event_type"],
         "product_id": int(rec["product_id"]),
@@ -130,17 +135,26 @@ class KafkaSink:
             log.error("Gửi lỗi: %s", err)
 
     def send(self, msg: dict) -> None:
+        value = self._encode(msg)
+        deadline = time.monotonic() + 30.0
         while True:
+            if self.errors:
+                raise RuntimeError(f"Kafka replay thất bại: delivery_errors={self.errors}")
             try:
                 self.producer.produce(self.topic, key=str(msg["user_id"]).encode(),
-                                      value=self._encode(msg), on_delivery=self._cb)
+                                      value=value, on_delivery=self._cb)
                 break
-            except BufferError:                 # hàng đợi cục bộ đầy -> chờ broker
-                self.producer.poll(0.5)
+            except BufferError:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise RuntimeError("Kafka queue vẫn đầy sau 30 giây; chưa gửi được bản ghi")
+                self.producer.poll(min(0.5, remaining))
         self.producer.poll(0)
 
     def close(self) -> None:
-        self.producer.flush(30)
+        pending = self.producer.flush(30)
+        if pending or self.errors:
+            raise RuntimeError(f"Kafka replay thất bại: pending={pending}, delivery_errors={self.errors}")
 
 
 class FileSink:
@@ -150,6 +164,7 @@ class FileSink:
     def __init__(self, directory: str, roll_every: int = 5_000):
         os.makedirs(directory, exist_ok=True)
         self.dir, self.roll_every, self.buf, self.n_files = directory, roll_every, [], 0
+        self.run_suffix = uuid.uuid4().hex[:12]
 
     def send(self, msg: dict) -> None:
         self.buf.append(json.dumps(msg, ensure_ascii=False))
@@ -159,7 +174,7 @@ class FileSink:
     def flush(self) -> None:
         if not self.buf:
             return
-        name = f"events-{int(time.time() * 1000)}-{self.n_files:06d}.json"
+        name = f"events-{int(time.time() * 1000)}-{self.run_suffix}-{self.n_files:06d}.json"
         tmp = os.path.join(self.dir, f".{name}.tmp")
         with open(tmp, "w", encoding="utf-8") as fh:
             fh.write("\n".join(self.buf) + "\n")
@@ -172,51 +187,77 @@ class FileSink:
 
 def replay(args) -> dict:
     cfg = load_config()
+    if not math.isfinite(args.speed) or args.speed < 0:
+        raise ValueError("--speed phải hữu hạn và không âm")
+    if args.rewrite_time:
+        if args.sink != "files" or not cfg.is_local or not args.out_dir:
+            raise ValueError("--rewrite-time chỉ hỗ trợ demo local: --sink files với --out-dir riêng")
+        demo, standard = Path(args.out_dir).resolve(), Path(cfg.stream_input()).resolve()
+        if demo.is_relative_to(standard) or standard.is_relative_to(demo):
+            raise ValueError("--out-dir demo phải nằm ngoài cây thư mục stream kiểm chứng")
+
+    events = read_events(args.input, max_events=args.max_events)
+    first = next(events, None)
+    if first is None:
+        raise ValueError("Replay không có sự kiện đầu vào")
     sink = (KafkaSink(cfg, args.format, cfg.topic_events) if args.sink == "kafka"
             else FileSink(args.out_dir or cfg.stream_input(), args.roll_every))
     stats = ChaosStats()
     chaos = ChaosConfig(args.duplicate_rate, args.late_rate, args.max_late_s, args.seed)
     stop = {"flag": False}
-    signal.signal(signal.SIGINT, lambda *_: stop.update(flag=True))
-    signal.signal(signal.SIGTERM, lambda *_: stop.update(flag=True))
+    handlers = {sig: signal.signal(sig, lambda *_: stop.update(flag=True))
+                for sig in (signal.SIGINT, signal.SIGTERM)}
 
-    wall0, t0, offset, sent = time.time(), None, 0.0, 0
+    wall0, t0, sent = time.monotonic(), first["_ts"], 0
+    offset = time.time() - t0 if args.rewrite_time else 0.0
     burst_lo = args.burst_start_min * 60
     burst_hi = burst_lo + args.burst_duration_min * 60
-    for rec in inject(read_events(args.input, max_events=args.max_events), chaos, stats):
-        if stop["flag"]:
-            break
-        if t0 is None:
-            t0 = rec["_ts"]
-            if args.rewrite_time:
-                offset = time.time() - t0
-        if args.speed > 0:
-            # thời gian thực cần chờ; trong khoảng burst tốc độ nhân factor
-            elapsed_event = max(rec["_ts"] - t0, 0.0)
-            target = elapsed_event / args.speed
-            if args.burst_factor > 1 and burst_lo <= elapsed_event / args.speed:
-                in_burst = min(elapsed_event / args.speed, burst_hi) - burst_lo
-                target -= in_burst * (1 - 1 / args.burst_factor)
-            delay = wall0 + target - time.time()
-            if delay > 0:
-                time.sleep(min(delay, 5))
-        msg = to_message(rec, offset if args.rewrite_time else 0.0,
-                         args.speed if args.rewrite_time else 0.0, t0)
-        sink.send(msg)
-        sent += 1
-        if sent % 50_000 == 0:
-            rate = sent / max(time.time() - wall0, 1e-6)
-            log.info("Đã gửi %s sự kiện (%.0f sự kiện/giây)", f"{sent:,}", rate)
-    sink.close()
-    elapsed = time.time() - wall0
+    try:
+        for rec in inject(chain([first], events), chaos, stats):
+            if args.speed > 0:
+                # Delay là độ trễ lúc gửi, không phải thay đổi event-time.
+                target = max(rec["_ts"] + rec.get("_delay_s", 0.0) - t0, 0.0) / args.speed
+                if args.burst_factor > 1 and burst_lo <= target:
+                    in_burst = min(target, burst_hi) - burst_lo
+                    target -= in_burst * (1 - 1 / args.burst_factor)
+                while not stop["flag"] and (delay := wall0 + target - time.monotonic()) > 0:
+                    time.sleep(min(delay, 5))
+            if stop["flag"]:
+                break
+            msg = to_message(rec, offset, args.speed if args.rewrite_time else 0.0, t0)
+            sink.send(msg)
+            sent += 1
+            if sent % 50_000 == 0:
+                rate = sent / max(time.monotonic() - wall0, 1e-6)
+                log.info("Đã gửi %s sự kiện (%.0f sự kiện/giây)", f"{sent:,}", rate)
+    except BaseException:
+        try:
+            sink.close()
+        except Exception:
+            log.exception("Không đóng được sink sau khi replay đã lỗi")
+        raise
+    else:
+        sink.close()
+    finally:
+        for sig, handler in handlers.items():
+            signal.signal(sig, handler)
+    if stop["flag"]:
+        raise RuntimeError(f"Replay bị ngắt sau {sent} bản ghi; không xác nhận chạy đủ")
+
+    elapsed = time.monotonic() - wall0
     result = {"sent": sent, "seconds": round(elapsed, 1),
-              "events_per_second": round(sent / max(elapsed, 1e-6), 1), "chaos": stats.as_dict()}
+              "events_per_second": round(sent / max(elapsed, 1e-6), 1), "chaos": stats.as_dict(),
+              "event_time_mode": "rewritten_local_demo" if args.rewrite_time else "original"}
     if args.sink == "kafka":
         result["delivery_errors"] = sink.errors  # type: ignore[attr-defined]
     log.info("Kết thúc: %s", result)
-    report = REPO_ROOT / "benchmarks" / "results" / "replayer_last_run.json"
-    report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    # /app thuộc image và không ghi được bởi UID của replayer trên K8s.
+    if cfg.is_local:
+        override = os.environ.get("SHOPPULSE_REPORT_DIR")
+        report_dir = Path(override) if override else (REPO_ROOT / "benchmarks" / "results")
+        report = report_dir / "replayer_last_run.json"
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(json.dumps(result, indent=2), encoding="utf-8")
     return result
 
 
@@ -228,7 +269,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--out-dir", default=None, help="thư mục cho --sink files")
     ap.add_argument("--roll-every", type=int, default=5_000)
     ap.add_argument("--speed", type=float, default=60.0)
-    ap.add_argument("--rewrite-time", action="store_true")
+    ap.add_argument("--rewrite-time", action="store_true", help="chỉ demo local với --out-dir riêng")
     ap.add_argument("--max-events", type=int, default=None)
     ap.add_argument("--burst-start-min", type=float, default=0.0)
     ap.add_argument("--burst-duration-min", type=float, default=0.0)

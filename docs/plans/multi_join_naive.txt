@@ -1,0 +1,149 @@
+== Physical Plan ==
+* HashAggregate (26)
++- Exchange (25)
+   +- * HashAggregate (24)
+      +- * Project (23)
+         +- * SortMergeJoin Inner (22)
+            :- * Sort (15)
+            :  +- Exchange (14)
+            :     +- * Project (13)
+            :        +- * SortMergeJoin Inner (12)
+            :           :- * Sort (6)
+            :           :  +- Exchange (5)
+            :           :     +- * Project (4)
+            :           :        +- * Filter (3)
+            :           :           +- * ColumnarToRow (2)
+            :           :              +- Scan parquet  (1)
+            :           +- * Sort (11)
+            :              +- Exchange (10)
+            :                 +- * Filter (9)
+            :                    +- * ColumnarToRow (8)
+            :                       +- Scan parquet  (7)
+            +- * Sort (21)
+               +- Exchange (20)
+                  +- * Project (19)
+                     +- * Filter (18)
+                        +- * ColumnarToRow (17)
+                           +- Scan parquet  (16)
+
+
+(1) Scan parquet 
+Output [5]: [event_type#34471, product_id#34472L, price#34479, user_key#34481, event_date#34486]
+Batched: true
+Location: InMemoryFileIndex [file:/var/folders/kh/9j76x6yd4q18d4m64gkf0mf80000gn/T/tmpo_y277vm/lake/silver/events]
+PushedFilters: [IsNotNull(event_type), EqualTo(event_type,purchase), IsNotNull(user_key), IsNotNull(product_id)]
+ReadSchema: struct<event_type:string,product_id:bigint,price:double,user_key:string>
+
+(2) ColumnarToRow [codegen id : 1]
+Input [5]: [event_type#34471, product_id#34472L, price#34479, user_key#34481, event_date#34486]
+
+(3) Filter [codegen id : 1]
+Input [5]: [event_type#34471, product_id#34472L, price#34479, user_key#34481, event_date#34486]
+Condition : (((isnotnull(event_type#34471) AND (event_type#34471 = purchase)) AND isnotnull(user_key#34481)) AND isnotnull(product_id#34472L))
+
+(4) Project [codegen id : 1]
+Output [3]: [product_id#34472L, price#34479, user_key#34481]
+Input [5]: [event_type#34471, product_id#34472L, price#34479, user_key#34481, event_date#34486]
+
+(5) Exchange
+Input [3]: [product_id#34472L, price#34479, user_key#34481]
+Arguments: hashpartitioning(user_key#34481, 8), ENSURE_REQUIREMENTS, [plan_id=5733]
+
+(6) Sort [codegen id : 2]
+Input [3]: [product_id#34472L, price#34479, user_key#34481]
+Arguments: [user_key#34481 ASC NULLS FIRST], false, 0
+
+(7) Scan parquet 
+Output [3]: [user_key#34507, u_fav_cat#34517, u_conversion#34521]
+Batched: true
+Location: InMemoryFileIndex [file:/var/folders/kh/9j76x6yd4q18d4m64gkf0mf80000gn/T/tmpo_y277vm/lake/gold/user_features]
+PushedFilters: [IsNotNull(user_key)]
+ReadSchema: struct<user_key:string,u_fav_cat:string,u_conversion:double>
+
+(8) ColumnarToRow [codegen id : 3]
+Input [3]: [user_key#34507, u_fav_cat#34517, u_conversion#34521]
+
+(9) Filter [codegen id : 3]
+Input [3]: [user_key#34507, u_fav_cat#34517, u_conversion#34521]
+Condition : isnotnull(user_key#34507)
+
+(10) Exchange
+Input [3]: [user_key#34507, u_fav_cat#34517, u_conversion#34521]
+Arguments: hashpartitioning(user_key#34507, 8), ENSURE_REQUIREMENTS, [plan_id=5742]
+
+(11) Sort [codegen id : 4]
+Input [3]: [user_key#34507, u_fav_cat#34517, u_conversion#34521]
+Arguments: [user_key#34507 ASC NULLS FIRST], false, 0
+
+(12) SortMergeJoin [codegen id : 5]
+Left keys [1]: [user_key#34481]
+Right keys [1]: [user_key#34507]
+Join type: Inner
+Join condition: None
+
+(13) Project [codegen id : 5]
+Output [4]: [product_id#34472L, price#34479, u_fav_cat#34517, u_conversion#34521]
+Input [6]: [product_id#34472L, price#34479, user_key#34481, user_key#34507, u_fav_cat#34517, u_conversion#34521]
+
+(14) Exchange
+Input [4]: [product_id#34472L, price#34479, u_fav_cat#34517, u_conversion#34521]
+Arguments: hashpartitioning(product_id#34472L, 8), ENSURE_REQUIREMENTS, [plan_id=5750]
+
+(15) Sort [codegen id : 6]
+Input [4]: [product_id#34472L, price#34479, u_fav_cat#34517, u_conversion#34521]
+Arguments: [product_id#34472L ASC NULLS FIRST], false, 0
+
+(16) Scan parquet 
+Output [2]: [product_id#34537L, cat_l1#34540]
+Batched: true
+Location: InMemoryFileIndex [file:/var/folders/kh/9j76x6yd4q18d4m64gkf0mf80000gn/T/tmpo_y277vm/lake/silver/dim_product]
+PushedFilters: [IsNotNull(product_id)]
+ReadSchema: struct<product_id:bigint,cat_l1:string>
+
+(17) ColumnarToRow [codegen id : 7]
+Input [2]: [product_id#34537L, cat_l1#34540]
+
+(18) Filter [codegen id : 7]
+Input [2]: [product_id#34537L, cat_l1#34540]
+Condition : isnotnull(product_id#34537L)
+
+(19) Project [codegen id : 7]
+Output [2]: [product_id#34537L, cat_l1#34540 AS p_cat_l1#34561]
+Input [2]: [product_id#34537L, cat_l1#34540]
+
+(20) Exchange
+Input [2]: [product_id#34537L, p_cat_l1#34561]
+Arguments: hashpartitioning(product_id#34537L, 8), ENSURE_REQUIREMENTS, [plan_id=5760]
+
+(21) Sort [codegen id : 8]
+Input [2]: [product_id#34537L, p_cat_l1#34561]
+Arguments: [product_id#34537L ASC NULLS FIRST], false, 0
+
+(22) SortMergeJoin [codegen id : 9]
+Left keys [1]: [product_id#34472L]
+Right keys [1]: [product_id#34537L]
+Join type: Inner
+Join condition: None
+
+(23) Project [codegen id : 9]
+Output [4]: [price#34479, u_fav_cat#34517, u_conversion#34521, p_cat_l1#34561]
+Input [6]: [product_id#34472L, price#34479, u_fav_cat#34517, u_conversion#34521, product_id#34537L, p_cat_l1#34561]
+
+(24) HashAggregate [codegen id : 9]
+Input [4]: [price#34479, u_fav_cat#34517, u_conversion#34521, p_cat_l1#34561]
+Keys [2]: [u_fav_cat#34517, p_cat_l1#34561]
+Functions [3]: [partial_count(1), partial_sum(price#34479), partial_avg(u_conversion#34521)]
+Aggregate Attributes [4]: [count#34690L, sum#34691, sum#34692, count#34693L]
+Results [6]: [u_fav_cat#34517, p_cat_l1#34561, count#34694L, sum#34695, sum#34696, count#34697L]
+
+(25) Exchange
+Input [6]: [u_fav_cat#34517, p_cat_l1#34561, count#34694L, sum#34695, sum#34696, count#34697L]
+Arguments: hashpartitioning(u_fav_cat#34517, p_cat_l1#34561, 8), ENSURE_REQUIREMENTS, [plan_id=5769]
+
+(26) HashAggregate [codegen id : 10]
+Input [6]: [u_fav_cat#34517, p_cat_l1#34561, count#34694L, sum#34695, sum#34696, count#34697L]
+Keys [2]: [u_fav_cat#34517, p_cat_l1#34561]
+Functions [3]: [count(1), sum(price#34479), avg(u_conversion#34521)]
+Aggregate Attributes [3]: [count(1)#34674L, sum(price#34479)#34676, avg(u_conversion#34521)#34678]
+Results [5]: [u_fav_cat#34517, p_cat_l1#34561, count(1)#34674L AS n#34675L, round(sum(price#34479)#34676, 2) AS rev#34677, avg(u_conversion#34521)#34678 AS avg_conv#34679]
+

@@ -1,0 +1,45 @@
+{
+  "profile": "local",
+  "original_data": "REES46 events on two UTC days",
+  "promotion_dimension": "synthetic marketplace-wide rules for a controlled regression, not actual campaigns",
+  "generated_at_utc": "2026-12-17T10:21:25.053658+00:00",
+  "rows_in": 3293467,
+  "valid_rows": 3293467,
+  "rows_out": 3290252,
+  "duplicates_removed": 3215,
+  "days": {
+    "2019-10-10": {
+      "silver_rows": 1283355,
+      "unmatched_with_old_code": 1064,
+      "unmatched_with_new_code": 0,
+      "old_unmatched_by_category": {
+        "country_yard": 442,
+        "stationery": 249,
+        "medicine": 373
+      }
+    },
+    "2019-11-11": {
+      "silver_rows": 2006897,
+      "unmatched_with_old_code": 1669,
+      "unmatched_with_new_code": 0,
+      "old_unmatched_by_category": {
+        "medicine": 579,
+        "country_yard": 571,
+        "stationery": 519
+      }
+    }
+  },
+  "promotion_fixture": {
+    "marketplace_wide_discount_pct": 40,
+    "duration": "00:00 UTC inclusive to next midnight exclusive",
+    "campaign_ids": [
+      23,
+      83
+    ]
+  },
+  "eligibility_check": "For each Silver row covered by a synthetic platform-wide campaign, promo_campaign_id and discount_pct must both be present; a higher-priority category-specific campaign may win.",
+  "source_sha256": {
+    "silver_dq.json": "de845cfdb6fe92b9c60f5ecdbfd4a6bfd40b000f9c5dbc17e01c11193f9e3c15",
+    "promotion_validation.json": "87f2f13146325a7c6382f7997122ee265f3bc89eebd2076015b51d01f304a2df"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "sent": 60608,
+  "seconds": 1.3,
+  "events_per_second": 46831.1,
+  "chaos": {
+    "emitted": 60608,
+    "duplicates": 608,
+    "delayed": 1198,
+    "max_delay_s": 899.9,
+    "delayed_beyond_600s": 386,
+    "delayed_beyond_300s": 802
+  }
+}

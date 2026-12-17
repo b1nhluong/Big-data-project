@@ -1,0 +1,20 @@
+{
+  "generated_at": "2026-12-07T17:06:16.334893+00:00",
+  "profile": "local",
+  "rfm_method": "quantile",
+  "sessions_s": 2.252,
+  "sessions_rebuilt": 35273,
+  "sessions_source": 36012,
+  "abandoned_cart_rate": 0.4382,
+  "rfm_s": 0.741,
+  "segments": {
+    "hibernating": 873,
+    "at_risk": 295,
+    "potential": 421,
+    "new_customers": 1256,
+    "cant_lose": 796,
+    "champions": 825,
+    "loyal": 529
+  },
+  "user_features_s": 0.843
+}

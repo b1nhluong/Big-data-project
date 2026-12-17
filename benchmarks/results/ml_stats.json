@@ -1,0 +1,50 @@
+{
+  "generated_at": "2026-09-25T20:42:28.501173+00:00",
+  "profile": "local",
+  "corr_pearson_with_label": {
+    "n_views": 0.0473,
+    "n_carts": 0.5658,
+    "n_products": 0.0695,
+    "duration_s": 0.3617,
+    "avg_view_price": -0.0005
+  },
+  "corr_spearman_with_label": {
+    "n_views": 0.3505,
+    "n_carts": 0.6358,
+    "n_products": 0.3581,
+    "duration_s": 0.3776,
+    "avg_view_price": 0.0689
+  },
+  "price_quantiles": {
+    "p50": 72.16,
+    "p90": 301.05,
+    "p99": 3906.54
+  },
+  "session_duration_quantiles_s": {
+    "p50": 140.0,
+    "p90": 529.0,
+    "p99": 2879.0
+  },
+  "chi_square_hour_band_vs_purchase": {
+    "statistic": 3.981,
+    "p_value": 0.2635090245824856,
+    "dof": 3,
+    "conclusion": "không đủ bằng chứng bác bỏ H0"
+  },
+  "conversion_by_hour_band": {
+    "1": 0.2346,
+    "0": 0.2538,
+    "3": 0.2298,
+    "2": 0.2343
+  },
+  "summary_price": {
+    "count": "299620",
+    "mean": "136.7714044122564",
+    "stddev": "176.0371608135007",
+    "min": "0.0",
+    "25%": "38.23",
+    "50%": "71.95",
+    "75%": "171.16",
+    "max": "3942.7"
+  }
+}

@@ -1,0 +1,107 @@
+== Physical Plan ==
+AdaptiveSparkPlan (17)
++- HashAggregate (16)
+   +- Exchange (15)
+      +- HashAggregate (14)
+         +- Project (13)
+            +- BroadcastHashJoin Inner BuildRight (12)
+               :- Project (8)
+               :  +- BroadcastHashJoin Inner BuildRight (7)
+               :     :- Project (3)
+               :     :  +- Filter (2)
+               :     :     +- Scan parquet spark_catalog.default.cbo_events (1)
+               :     +- BroadcastExchange (6)
+               :        +- Filter (5)
+               :           +- Scan parquet spark_catalog.default.cbo_users (4)
+               +- BroadcastExchange (11)
+                  +- Filter (10)
+                     +- Scan parquet spark_catalog.default.cbo_products (9)
+
+
+(1) Scan parquet spark_catalog.default.cbo_events
+Output [4]: [user_key#53178, product_id#53179L, event_type#53180, price#53181]
+Batched: true
+Location: InMemoryFileIndex [file:/private/var/folders/kh/9j76x6yd4q18d4m64gkf0mf80000gn/T/tmpo_y277vm/warehouse/cbo_events]
+PushedFilters: [IsNotNull(event_type), EqualTo(event_type,purchase), IsNotNull(user_key), IsNotNull(product_id)]
+ReadSchema: struct<user_key:string,product_id:bigint,event_type:string,price:double>
+
+(2) Filter
+Input [4]: [user_key#53178, product_id#53179L, event_type#53180, price#53181]
+Condition : (((isnotnull(event_type#53180) AND (event_type#53180 = purchase)) AND isnotnull(user_key#53178)) AND isnotnull(product_id#53179L))
+
+(3) Project
+Output [3]: [user_key#53178, product_id#53179L, price#53181]
+Input [4]: [user_key#53178, product_id#53179L, event_type#53180, price#53181]
+
+(4) Scan parquet spark_catalog.default.cbo_users
+Output [3]: [user_key#53182, u_fav_cat#53183, u_conversion#53184]
+Batched: true
+Location: InMemoryFileIndex [file:/private/var/folders/kh/9j76x6yd4q18d4m64gkf0mf80000gn/T/tmpo_y277vm/warehouse/cbo_users]
+PushedFilters: [IsNotNull(user_key)]
+ReadSchema: struct<user_key:string,u_fav_cat:string,u_conversion:double>
+
+(5) Filter
+Input [3]: [user_key#53182, u_fav_cat#53183, u_conversion#53184]
+Condition : isnotnull(user_key#53182)
+
+(6) BroadcastExchange
+Input [3]: [user_key#53182, u_fav_cat#53183, u_conversion#53184]
+Arguments: HashedRelationBroadcastMode(List(input[0, string, false]),false), [plan_id=7495]
+
+(7) BroadcastHashJoin
+Left keys [1]: [user_key#53178]
+Right keys [1]: [user_key#53182]
+Join type: Inner
+Join condition: None
+
+(8) Project
+Output [4]: [product_id#53179L, price#53181, u_fav_cat#53183, u_conversion#53184]
+Input [6]: [user_key#53178, product_id#53179L, price#53181, user_key#53182, u_fav_cat#53183, u_conversion#53184]
+
+(9) Scan parquet spark_catalog.default.cbo_products
+Output [2]: [product_id#53185L, p_cat_l1#53186]
+Batched: true
+Location: InMemoryFileIndex [file:/private/var/folders/kh/9j76x6yd4q18d4m64gkf0mf80000gn/T/tmpo_y277vm/warehouse/cbo_products]
+PushedFilters: [IsNotNull(product_id)]
+ReadSchema: struct<product_id:bigint,p_cat_l1:string>
+
+(10) Filter
+Input [2]: [product_id#53185L, p_cat_l1#53186]
+Condition : isnotnull(product_id#53185L)
+
+(11) BroadcastExchange
+Input [2]: [product_id#53185L, p_cat_l1#53186]
+Arguments: HashedRelationBroadcastMode(List(input[0, bigint, false]),false), [plan_id=7499]
+
+(12) BroadcastHashJoin
+Left keys [1]: [product_id#53179L]
+Right keys [1]: [product_id#53185L]
+Join type: Inner
+Join condition: None
+
+(13) Project
+Output [4]: [price#53181, u_fav_cat#53183, u_conversion#53184, p_cat_l1#53186]
+Input [6]: [product_id#53179L, price#53181, u_fav_cat#53183, u_conversion#53184, product_id#53185L, p_cat_l1#53186]
+
+(14) HashAggregate
+Input [4]: [price#53181, u_fav_cat#53183, u_conversion#53184, p_cat_l1#53186]
+Keys [2]: [u_fav_cat#53183, p_cat_l1#53186]
+Functions [3]: [partial_count(1), partial_sum(price#53181), partial_avg(u_conversion#53184)]
+Aggregate Attributes [4]: [count#53202L, sum#53203, sum#53204, count#53205L]
+Results [6]: [u_fav_cat#53183, p_cat_l1#53186, count#53206L, sum#53207, sum#53208, count#53209L]
+
+(15) Exchange
+Input [6]: [u_fav_cat#53183, p_cat_l1#53186, count#53206L, sum#53207, sum#53208, count#53209L]
+Arguments: hashpartitioning(u_fav_cat#53183, p_cat_l1#53186, 8), ENSURE_REQUIREMENTS, [plan_id=7504]
+
+(16) HashAggregate
+Input [6]: [u_fav_cat#53183, p_cat_l1#53186, count#53206L, sum#53207, sum#53208, count#53209L]
+Keys [2]: [u_fav_cat#53183, p_cat_l1#53186]
+Functions [3]: [count(1), sum(price#53181), avg(u_conversion#53184)]
+Aggregate Attributes [3]: [count(1)#53177L, sum(price#53181)#53187, avg(u_conversion#53184)#53188]
+Results [5]: [u_fav_cat#53183, p_cat_l1#53186, count(1)#53177L AS n#53174L, round(sum(price#53181)#53187, 2) AS rev#53175, avg(u_conversion#53184)#53188 AS avg_conv#53176]
+
+(17) AdaptiveSparkPlan
+Output [5]: [u_fav_cat#53183, p_cat_l1#53186, n#53174L, rev#53175, avg_conv#53176]
+Arguments: isFinalPlan=false
+

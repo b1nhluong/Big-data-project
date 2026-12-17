@@ -5,9 +5,11 @@ import json
 import logging
 import os
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from typing import Any, Iterator
+from pathlib import Path
+from typing import Any
 
 from pyspark.sql import DataFrame, SparkSession
 
@@ -39,18 +41,36 @@ def path_exists(spark: SparkSession, path: str) -> bool:
 
 
 def save_report(spark: SparkSession | None, cfg: Config, name: str, payload: dict[str, Any]) -> str:
-    """Lưu báo cáo JSON: vào lake/reports (mọi profile) và benchmarks/results (local)."""
+    """Lưu JSON vào thư mục report_root local hoặc HDFS lake/reports trên cụm."""
     payload = {"generated_at": datetime.now(timezone.utc).isoformat(), "profile": cfg.profile, **payload}
     text = json.dumps(payload, ensure_ascii=False, indent=2, default=str)
-    local_dir = REPO_ROOT / "benchmarks" / "results"
-    local_dir.mkdir(parents=True, exist_ok=True)
-    local_path = local_dir / f"{name}.json"
-    local_path.write_text(text, encoding="utf-8")
-    if spark is not None and not cfg.is_local:
-        spark.sparkContext.parallelize([text], 1).saveAsTextFile(
-            cfg.lake("reports", f"{name}/{int(time.time())}"))
-    log.info("Báo cáo %s -> %s", name, local_path)
-    return str(local_path)
+    if not cfg.is_local:
+        if spark is None:
+            raise ValueError("Lưu báo cáo trên cụm cần SparkSession")
+        path = cfg.lake("reports", f"{name}/{time.time_ns()}")
+        spark.sparkContext.parallelize([text], 1).saveAsTextFile(path)
+    else:
+        default_dir = os.environ.get("SHOPPULSE_REPORT_DIR") or (REPO_ROOT / "benchmarks" / "results")
+        local_dir = Path(cfg.get("report_root", default_dir))
+        local_dir.mkdir(parents=True, exist_ok=True)
+        local_path = local_dir / f"{name}.json"
+        local_path.write_text(text, encoding="utf-8")
+        path = str(local_path)
+    log.info("Báo cáo %s -> %s", name, path)
+    return path
+
+
+
+def save_text_report(spark: SparkSession, cfg: Config, name: str, text: str, default_dir: Path) -> str:
+    """Store plans/reports without writing into an immutable Spark image."""
+    if not cfg.is_local:
+        location = cfg.lake("reports", f"text/{name}/{time.time_ns()}")
+        spark.sparkContext.parallelize([text], 1).saveAsTextFile(location)
+        return location
+    location = Path(cfg.get("report_root", default_dir)) / name
+    location.parent.mkdir(parents=True, exist_ok=True)
+    location.write_text(text, encoding="utf-8")
+    return str(location)
 
 
 @contextmanager

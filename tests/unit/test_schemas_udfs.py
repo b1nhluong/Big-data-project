@@ -2,8 +2,14 @@ import numpy as np
 import pytest
 
 from shoppulse.schemas import event_id_py
-from shoppulse.udfs import (gini_py, price_bucket, price_bucket_py, segment_label_py, split_category,
-                            split_category_py)
+from shoppulse.udfs import (
+    gini_py,
+    price_bucket,
+    price_bucket_py,
+    segment_label_py,
+    split_category,
+    split_category_py,
+)
 
 
 def test_event_id_python_matches_spark(spark):

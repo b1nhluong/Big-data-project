@@ -1,0 +1,10 @@
+{
+  "generated_at": "2026-09-25T20:47:17.778085+00:00",
+  "profile": "local",
+  "mapreduce_seconds": 3.875489169,
+  "spark_pairs": 98700,
+  "spark_seconds": 10.861,
+  "mapreduce_pairs": 98700,
+  "mismatched_pairs": 0,
+  "speedup_spark_vs_mr": 0.36
+}

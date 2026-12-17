@@ -12,7 +12,7 @@ from pyspark.sql import functions as F
 from ingestion.chaos import ChaosConfig, inject
 from ingestion.generate_sample import generate
 from ingestion.replayer import to_message
-from streaming import bronze_sink, kpi_minute
+from streaming import bronze_sink, category_summary, kpi_minute
 from streaming.sinks import read_latest
 
 ARGS = Namespace(source="files", format="json", max_per_trigger=1000, max_files_per_trigger=1,
@@ -44,15 +44,25 @@ def test_kpi_and_bronze_exactly_once(spark, cfg):
     write_files(stream_dir, msgs[:half], 0)
     run_job(kpi_minute, spark, cfg)
     run_job(bronze_sink, spark, cfg)
+    run_job(category_summary, spark, cfg)
     write_files(stream_dir, msgs[half:], half)
     run_job(kpi_minute, spark, cfg)
     run_job(bronze_sink, spark, cfg)
+    run_job(category_summary, spark, cfg)
     progress = run_job(kpi_minute, spark, cfg)          # lần 3: không có dữ liệu mới
     assert progress is None or progress["numInputRows"] == 0
 
-    # Bronze: giữ nguyên mọi thông điệp (kể cả trùng), không nhân đôi khi chạy lại
+    # Bronze (append mode): giữ nguyên mọi thông điệp (kể cả trùng), không nhân đôi khi chạy lại
     bronze = spark.read.parquet(cfg.lake("bronze", "events_stream"))
     assert bronze.count() == len(msgs)
+
+    # Category summary (complete mode): toàn bộ bảng tổng hợp khớp tổng sự kiện hợp lệ
+    valid_raw = pd.DataFrame(msgs)
+    valid_raw = valid_raw[~((valid_raw.event_type == "purchase") & (valid_raw.price == 0))]
+    summary = read_latest(spark, cfg.lake("serving", "category_summary"), ["cat_l1"])
+    got_cat = summary.agg(F.sum("views"), F.sum("purchases")).first()
+    assert got_cat[0] == (valid_raw.event_type == "view").sum()
+    assert got_cat[1] == (valid_raw.event_type == "purchase").sum()
 
     # KPI: so với "sự thật" tính bằng pandas trên dữ liệu đã khử trùng + lọc DQ
     truth = pd.DataFrame(msgs).drop_duplicates("event_id")

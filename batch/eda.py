@@ -11,6 +11,7 @@ from pathlib import Path
 from pyspark.sql import functions as F
 
 from shoppulse.config import REPO_ROOT, load_config
+from shoppulse.io import save_text_report
 from shoppulse.spark import get_spark, setup_logging
 
 
@@ -62,8 +63,7 @@ def run(fraction: float) -> str:
     share = sum(r["count"] for r in top_p) / n
     parts += [f"**Skew:** 5 sản phẩm phổ biến nhất chiếm {share:.2%} tổng sự kiện — cần lưu ý khi join theo product_id.", ""]
     text = "\n".join(parts)
-    path = Path(REPO_ROOT / "docs" / "eda.md")
-    path.write_text(text, encoding="utf-8")
+    path = save_text_report(spark, cfg, "eda.md", text, Path(REPO_ROOT / "docs"))
     df.unpersist()
     print(f"Đã ghi {path}")
     return text

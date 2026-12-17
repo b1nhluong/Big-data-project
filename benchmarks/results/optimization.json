@@ -1,0 +1,198 @@
+{
+  "generated_at": "2026-09-25T20:46:00.121295+00:00",
+  "profile": "local",
+  "rows": 299620,
+  "repeat": 3,
+  "executors": 2,
+  "udf": {
+    "python_udf": {
+      "median_s": 1.331,
+      "runs": [
+        3.595,
+        1.331,
+        1.191
+      ]
+    },
+    "pandas_udf": {
+      "median_s": 0.689,
+      "runs": [
+        1.058,
+        0.527,
+        0.689
+      ]
+    },
+    "native_expr": {
+      "median_s": 0.263,
+      "runs": [
+        0.447,
+        0.24,
+        0.263
+      ]
+    }
+  },
+  "join": {
+    "sort_merge": {
+      "median_s": 1.12,
+      "runs": [
+        1.964,
+        1.12,
+        0.802
+      ],
+      "exchanges": 3,
+      "join": "SortMergeJoin"
+    },
+    "broadcast": {
+      "median_s": 0.496,
+      "runs": [
+        0.734,
+        0.496,
+        0.488
+      ],
+      "exchanges": 2,
+      "join": "BroadcastHashJoin"
+    },
+    "bucketed": {
+      "median_s": 0.537,
+      "runs": [
+        0.734,
+        0.537,
+        0.463
+      ],
+      "exchanges": 1,
+      "join": "SortMergeJoin"
+    }
+  },
+  "pruning": {
+    "day": "2019-10-01",
+    "partitioned": {
+      "median_s": 0.156,
+      "runs": [
+        0.239,
+        0.135,
+        0.156
+      ],
+      "partition_filters": true
+    },
+    "unpartitioned": {
+      "median_s": 0.2,
+      "runs": [
+        0.2,
+        0.2,
+        0.245
+      ]
+    }
+  },
+  "cache": {
+    "none": {
+      "median_s": 0.684,
+      "runs": [
+        1.071,
+        0.684,
+        0.68
+      ]
+    },
+    "MEMORY_ONLY": {
+      "median_s": 0.383,
+      "runs": [
+        0.521,
+        0.383,
+        0.333
+      ]
+    },
+    "MEMORY_AND_DISK": {
+      "median_s": 0.349,
+      "runs": [
+        0.416,
+        0.345,
+        0.349
+      ]
+    },
+    "DISK_ONLY": {
+      "median_s": 0.343,
+      "runs": [
+        0.344,
+        0.343,
+        0.286
+      ]
+    }
+  },
+  "skew": {
+    "hot_product": 1000000,
+    "aqe_off": {
+      "median_s": 0.94,
+      "runs": [
+        1.409,
+        0.94,
+        0.938
+      ]
+    },
+    "aqe_skew_join": {
+      "median_s": 0.943,
+      "runs": [
+        0.945,
+        0.943,
+        0.865
+      ]
+    },
+    "manual_salting": {
+      "median_s": 1.116,
+      "runs": [
+        1.516,
+        1.116,
+        1.026
+      ],
+      "exchanges": 3,
+      "join": "SortMergeJoin"
+    }
+  },
+  "aqe": {
+    "aqe_off": {
+      "median_s": 1.048,
+      "runs": [
+        1.335,
+        1.048,
+        1.0
+      ]
+    },
+    "aqe_on": {
+      "median_s": 0.266,
+      "runs": [
+        0.266,
+        0.25,
+        0.266
+      ]
+    }
+  },
+  "multi_join": {
+    "naive_smj": {
+      "median_s": 0.116,
+      "runs": [
+        0.241,
+        0.116,
+        0.114
+      ],
+      "exchanges": 5,
+      "join": "SortMergeJoin"
+    },
+    "pruned_broadcast": {
+      "median_s": 0.096,
+      "runs": [
+        0.118,
+        0.096,
+        0.095
+      ],
+      "exchanges": 3,
+      "join": "BroadcastHashJoin"
+    },
+    "cbo_reorder": {
+      "median_s": 0.1,
+      "runs": [
+        0.137,
+        0.1,
+        0.097
+      ],
+      "exchanges": 3,
+      "join": "BroadcastHashJoin"
+    }
+  }
+}

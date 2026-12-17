@@ -1,0 +1,53 @@
+# [TV2] Khuôn SparkApplication cho job batch — Airflow (SparkKubernetesOperator) điền tham số:
+#   {{ params.job }}  {{ params.script }}  {{ params.args }}  {{ params.executors }}  {{ ds }}
+# Chạy tay:  make spark-batch JOB=silver SCRIPT=batch/silver.py ARGS="--dates 2019-11-15"
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+metadata:
+  name: "batch-{{ params.job }}-{{ ds_nodash }}-{{ ti.try_number }}"
+  namespace: compute
+  labels: {app: shoppulse, layer: batch, job: "{{ params.job }}"}
+spec:
+  type: Python
+  pythonVersion: "3"
+  mode: cluster
+  image: shoppulse/spark:1.0-ab
+  imagePullPolicy: IfNotPresent
+  mainApplicationFile: "local:///opt/shoppulse/{{ params.script }}"
+  arguments: {{ (params.args + (['--dates', params.event_date] if params.filter_event_date else [])) | tojson }}
+  sparkVersion: "3.5.7"
+  restartPolicy: {type: Never}
+  timeToLiveSeconds: 3600
+  sparkConf:
+    "spark.sql.shuffle.partitions": "64"
+    "spark.sql.adaptive.enabled": "true"
+    "spark.ui.prometheus.enabled": "true"
+    "spark.hadoop.fs.defaultFS": "hdfs://hdfs-namenode.storage.svc.cluster.local:8020"
+    "spark.dynamicAllocation.enabled": "true"
+    "spark.dynamicAllocation.shuffleTracking.enabled": "true"
+    "spark.dynamicAllocation.minExecutors": "1"
+    "spark.dynamicAllocation.initialExecutors": "1"
+    "spark.dynamicAllocation.maxExecutors": "{{ params.executors | default(1) }}"
+  driver:
+    cores: 1
+    coreRequest: "500m"
+    coreLimit: "1"
+    memory: 1g
+    serviceAccount: spark
+    labels: {app: shoppulse, spark-role: driver, job: "{{ params.job }}"}
+    env:
+      - {name: SHOPPULSE_PROFILE, value: k8s}
+      - {name: PYTHONPATH, value: /opt/shoppulse}
+      - {name: HADOOP_USER_NAME, value: spark}
+    envFrom: [{secretRef: {name: shoppulse-secrets}}]
+  executor:
+    cores: 1
+    coreRequest: "500m"
+    coreLimit: "1"
+    memory: 1536m
+    labels: {app: shoppulse, spark-role: executor, job: "{{ params.job }}"}
+    env:
+      - {name: SHOPPULSE_PROFILE, value: k8s}
+      - {name: PYTHONPATH, value: /opt/shoppulse}
+      - {name: HADOOP_USER_NAME, value: spark}
+    envFrom: [{secretRef: {name: shoppulse-secrets}}]

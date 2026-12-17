@@ -1,0 +1,48 @@
+{
+  "generated_at": "2026-09-25T20:38:23.682493+00:00",
+  "profile": "local",
+  "train_sessions": 29085,
+  "test_sessions": 6927,
+  "positive_rate": 0.2334,
+  "features": [
+    "n_views",
+    "n_carts",
+    "n_removes",
+    "n_products",
+    "duration_s",
+    "avg_view_price",
+    "max_price",
+    "hour",
+    "dow",
+    "entry_cat"
+  ],
+  "logreg_train_s": 10.166,
+  "logreg": {
+    "auc_roc": 0.9183,
+    "auc_pr": 0.6649,
+    "precision": 0.6214,
+    "recall": 0.9994,
+    "positives_in_test": 1705
+  },
+  "gbt_train_s": 32.848,
+  "gbt": {
+    "auc_roc": 0.9294,
+    "auc_pr": 0.7382,
+    "precision": 0.623,
+    "recall": 0.9906,
+    "positives_in_test": 1705
+  },
+  "gbt_feature_importance": {
+    "n_carts": 0.8465,
+    "n_removes": 0.0294,
+    "dow": 0.026,
+    "duration_s": 0.0162,
+    "n_products": 0.0149,
+    "max_price": 0.0145,
+    "avg_view_price": 0.0139,
+    "hour": 0.0118,
+    "n_views": 0.011,
+    "entry_cat_13": 0.0029
+  },
+  "selected_model": "gbt"
+}

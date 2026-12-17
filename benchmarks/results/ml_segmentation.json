@@ -1,0 +1,62 @@
+{
+  "generated_at": "2026-09-25T20:41:05.711661+00:00",
+  "profile": "local",
+  "silhouette_by_k": {
+    "3": 0.5269,
+    "4": 0.5126,
+    "5": 0.5004,
+    "6": 0.5274,
+    "7": 0.4604
+  },
+  "best_k": 6,
+  "clusters": [
+    {
+      "cluster": 0,
+      "customers": 900,
+      "avg_recency_days": 12.9,
+      "avg_frequency": 2.31,
+      "avg_monetary": 391.1,
+      "dominant_rule_segment": "loyal"
+    },
+    {
+      "cluster": 1,
+      "customers": 1357,
+      "avg_recency_days": 18.0,
+      "avg_frequency": 1.0,
+      "avg_monetary": 294.74,
+      "dominant_rule_segment": "cant_lose"
+    },
+    {
+      "cluster": 2,
+      "customers": 1342,
+      "avg_recency_days": 17.9,
+      "avg_frequency": 1.03,
+      "avg_monetary": 45.12,
+      "dominant_rule_segment": "hibernating"
+    },
+    {
+      "cluster": 3,
+      "customers": 189,
+      "avg_recency_days": 3.0,
+      "avg_frequency": 8.66,
+      "avg_monetary": 1653.59,
+      "dominant_rule_segment": "champions"
+    },
+    {
+      "cluster": 4,
+      "customers": 525,
+      "avg_recency_days": 1.7,
+      "avg_frequency": 2.32,
+      "avg_monetary": 455.92,
+      "dominant_rule_segment": "champions"
+    },
+    {
+      "cluster": 5,
+      "customers": 682,
+      "avg_recency_days": 2.3,
+      "avg_frequency": 1.09,
+      "avg_monetary": 106.86,
+      "dominant_rule_segment": "new_customers"
+    }
+  ]
+}

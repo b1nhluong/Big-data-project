@@ -1,0 +1,16 @@
+{
+  "generated_at": "2026-09-25T20:37:10.524997+00:00",
+  "profile": "local",
+  "product_daily_s": 5.238,
+  "top_products_s": 2.187,
+  "brand_concentration_s": 3.361,
+  "coview_pairs_s": 5.08,
+  "coview_pairs": 98700,
+  "top_brand": {
+    "brand": "samsung",
+    "n_products": 1097,
+    "revenue": 319125.85,
+    "gini": 0.8232,
+    "median_product_revenue": 49.42
+  }
+}

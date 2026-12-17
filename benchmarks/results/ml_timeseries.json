@@ -1,0 +1,9 @@
+{
+  "generated_at": "2026-09-25T20:47:53.209126+00:00",
+  "profile": "local",
+  "categories": 14,
+  "days": 29,
+  "anomalies": 14,
+  "backtest_wape_holt": 0.7166,
+  "backtest_wape_seasonal_naive": 0.9689
+}

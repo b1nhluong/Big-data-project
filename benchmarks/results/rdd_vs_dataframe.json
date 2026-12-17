@@ -1,0 +1,22 @@
+{
+  "generated_at": "2026-09-25T20:46:47.950862+00:00",
+  "profile": "local",
+  "rdd_seconds": 4.19,
+  "dataframe_seconds": 1.403,
+  "speedup": 2.99,
+  "results_match": true,
+  "brands": 161,
+  "rdd_lineage": [
+    "(2) PythonRDD[12] at collect at /home/claude/shoppulse/batch/rdd_vs_dataframe.py:32 []",
+    " |  MapPartitionsRDD[11] at mapPartitions at PythonRDD.scala:160 []",
+    " |  ShuffledRDD[10] at partitionBy at <unknown>:0 []",
+    " +-(2) PairwiseRDD[9] at reduceByKey at /home/claude/shoppulse/batch/rdd_vs_dataframe.py:31 []",
+    "    |  PythonRDD[8] at reduceByKey at /home/claude/shoppulse/batch/rdd_vs_dataframe.py:31 []",
+    "    |  MapPartitionsRDD[7] at javaToPython at <unknown>:0 []",
+    "    |  MapPartitionsRDD[6] at javaToPython at <unknown>:0 []",
+    "    |  SQLExecutionRDD[5] at javaToPython at <unknown>:0 []",
+    "    |  MapPartitionsRDD[4] at javaToPython at <unknown>:0 []",
+    "    |  MapPartitionsRDD[3] at javaToPython at <unknown>:0 []",
+    "    |  FileScanRDD[2] at javaToPython at <unknown>:0 []"
+  ]
+}

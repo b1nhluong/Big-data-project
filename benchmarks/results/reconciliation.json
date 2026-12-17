@@ -1,0 +1,15 @@
+{
+  "generated_at": "2026-09-25T20:44:59.994715+00:00",
+  "profile": "local",
+  "b_views": 52600,
+  "s_views": 52600,
+  "b_purchases": 2228,
+  "s_purchases": 2228,
+  "b_revenue": 297991.95,
+  "s_revenue": 297991.95,
+  "range_start": "2019-10-01 00:11:00",
+  "range_end": "2019-10-06 06:48:00",
+  "views_match_pct": 100.0,
+  "purchases_match_pct": 100.0,
+  "revenue_rel_error_pct": 0.0
+}

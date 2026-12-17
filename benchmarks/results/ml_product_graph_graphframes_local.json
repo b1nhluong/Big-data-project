@@ -1,0 +1,92 @@
+{
+  "generated_at": "2026-12-17T10:25:29.538259+00:00",
+  "profile": "local",
+  "engine": "graphframes",
+  "min_weight": 3,
+  "vertices": 451,
+  "edges": 2231,
+  "connected_components": 1,
+  "communities": 2,
+  "largest_community": 440,
+  "pagerank_s": 3.739,
+  "communities_s": 4.563,
+  "evidence_kind": "actual_local_synthetic_qa",
+  "fixture": {
+    "source": "deterministic REES46-format synthetic generator; no Kaggle or cluster data",
+    "generator": "ingestion/generate_sample.py",
+    "generator_seed": 42,
+    "start_date_utc": "2019-10-01",
+    "synthetic_days": 28,
+    "requested_events": 15000,
+    "bronze_rows": 15045,
+    "silver_rows": 14948,
+    "gold_coview_pairs_before_graph_filter": 4002,
+    "gold_coview_min_support": 2,
+    "graph_min_weight": 3
+  },
+  "outputs": {
+    "pagerank_rows": 451,
+    "community_rows": 451,
+    "also_viewed_rows": 2878
+  },
+  "algorithms": {
+    "pagerank": {
+      "iterations": 10,
+      "reset_probability": 0.15,
+      "weighted": false
+    },
+    "label_propagation": {
+      "iterations": 5
+    },
+    "connected_components": "two_phase (upstream alias fallback; not native engine)"
+  },
+  "runtime": {
+    "os": "macOS",
+    "master": "local[2]",
+    "spark": "3.5.7",
+    "scala_binary": "2.12",
+    "java": "17.0.21.0.2",
+    "python": "3.11.17",
+    "graphframes_python": "0.12.2",
+    "jars": [
+      {
+        "coordinate": "io.graphframes:graphframes-spark3_2.12:0.12.2",
+        "source": "https://repo.maven.apache.org/maven2/io/graphframes/graphframes-spark3_2.12/0.12.2/",
+        "publisher_sha1": "308e955e8398147fac290d9d7d222bbe3ec6a3d1",
+        "sha256": "3f225d334b4b1f910c709a9d540c8471d425009446e5cde08924038c0d35ddc8"
+      },
+      {
+        "coordinate": "io.graphframes:graphframes-graphx-spark3_2.12:0.12.2",
+        "source": "https://repo.maven.apache.org/maven2/io/graphframes/graphframes-graphx-spark3_2.12/0.12.2/",
+        "publisher_sha1": "9ba603744c11d097e48b254bf907ccd5e17374e0",
+        "sha256": "28ff87b81535002a6eb6693897a4b6998fa5df3ad7a0f444ffdaba7d74710ed6"
+      }
+    ]
+  },
+  "invocation": {
+    "entrypoint": "ml/product_graph.py",
+    "cli_arguments": [
+      "--engine",
+      "graphframes",
+      "--min-weight",
+      "3"
+    ],
+    "native_fallback": false
+  },
+  "provenance": {
+    "script_sha256": "df61526a9624e5a09ea12d46eb0d1c0cc962794ada224088d2238e8e77ce1da4",
+    "fixture_generator_sha256": "dc5f6619db86abeb80962039b7ffb7d333fddc1e2c843b418bce4c0d317a4259",
+    "recorded_cli_report_sha256": "9f59bbf420accf8ef0729f5306c804945c7e575a22283dc3600e1f02d6d262a0",
+    "recorded_cli_log_sha256": "4003827805f15d98e2777304380e3be50bc033d63685f259f4c07eae0c9f7eeb"
+  },
+  "metric_scope": {
+    "edges": "undirected product pairs; graph edges are stored in both directions",
+    "pagerank_s": "one run incl. writing product_pagerank Parquet",
+    "communities_s": "one combined interval: label propagation/write, connected components and counts"
+  },
+  "limitations": [
+    "One synthetic Spark local execution; no cluster performance, scalability or real recommendation-quality claim.",
+    "No comparison between this run and the separate historical native-mode report.",
+    "No raw source records, product identifiers or credentials included."
+  ]
+}

@@ -1,70 +1,51 @@
 #!/usr/bin/env bash
-# Chạy TOÀN BỘ pipeline ShopPulse trên 1 máy (profile local) với dữ liệu mẫu hoặc thật.
-# Không cần Kafka/HDFS/Cassandra: streaming đọc thư mục JSON do replayer ghi, sink ghi Parquet.
-#   bash scripts/run_local_pipeline.sh            # sinh 300k sự kiện mẫu, 28 ngày
-#   EVENTS=0 bash scripts/run_local_pipeline.sh   # dùng file CSV có sẵn trong data/raw
+# Chạy A trên dữ liệu mẫu hoặc một CSV smoke đã chọn, không dùng data/raw cũ.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export SHOPPULSE_PROFILE=local PYTHONPATH=$PWD
-EVENTS=${EVENTS:-300000}
-DAYS=${DAYS:-28}
-STREAM_EVENTS=${STREAM_EVENTS:-60000}
-step() { echo; echo "=================== $* ==================="; }
-
-if [ "$EVENTS" != "0" ]; then
-  step "0. Sinh dữ liệu mẫu ($EVENTS sự kiện, $DAYS ngày)"
-  # Bảo vệ dữ liệu thật: bước này xoá CSV trong data/raw để thay bằng dữ liệu mẫu.
-  # Nếu thấy file > 200 MB (dữ liệu REES46 thật) thì dừng, không xoá.
-  if find data/raw -maxdepth 1 -name '*.csv' -size +200M 2>/dev/null | grep -q .; then
-    echo "data/raw đang chứa CSV thật (> 200 MB). Không xoá." >&2
-    echo "Dùng EVENTS=0 để chạy trên dữ liệu thật, hoặc chuyển dữ liệu thật ra ngoài data/raw." >&2
-    exit 1
-  fi
-  find data/raw -maxdepth 1 -name '*.csv' -delete 2>/dev/null || true
-  python -m ingestion.generate_sample --events "$EVENTS" --days "$DAYS" --out data/raw
+repo="$PWD"
+PYTHON="${PYTHON:-python3}"
+EVENTS="${EVENTS:-3000}"
+if [[ -n "${SMOKE_CSV:-}" ]]; then
+  "$PYTHON" scripts/validate_smoke_csv.py -- "$SMOKE_CSV"
+elif ! [[ "$EVENTS" =~ ^[1-9][0-9]{0,3}$ ]] || (( EVENTS > 9000 )); then
+  echo "EVENTS tạo mẫu phải từ 1 đến 9000; để đọc CSV nhỏ, gửi SMOKE_CSV=..." >&2
+  exit 2
 fi
-python -m ingestion.promotions generate --days "$DAYS"
+if [[ -n "${OUT_DIR:-}" ]]; then
+  mkdir -- "$OUT_DIR"  # không ghi đè hoặc dùng lại thư mục đã tồn tại
+  out="$(cd "$OUT_DIR" && pwd -P)"
+else
+  out="$(mktemp -d /tmp/shoppulse-a.XXXXXXXX)"
+fi
+echo "SHOPPULSE_A_OUTPUT=$out"
+mkdir "$out/raw"
+# Khóa profile, tất cả đích ghi và đích sink kể cả khi shell có biến dự án khác.
+export PYSPARK_PYTHON="$("$PYTHON" -c 'import sys; print(sys.executable)')"
+export PYSPARK_DRIVER_PYTHON="$PYSPARK_PYTHON"
+export SHOPPULSE_PROFILE=local SHOPPULSE_CONFIG="$repo/conf/shoppulse.yaml" PYTHONPATH="$repo"
+export SHOPPULSE_RAW_ROOT="$out/raw" SHOPPULSE_LAKE_ROOT="$out/lake"
+export SHOPPULSE_REPORT_ROOT="$out/reports" SHOPPULSE_REPORT_DIR="$out/reports"
+export SHOPPULSE_CHECKPOINT_ROOT="$out/checkpoints"
+export SHOPPULSE_WAREHOUSE_DIR="$out/warehouse" SHOPPULSE_LOCAL_SPARK_ROOT="$out/spark"
+export SHOPPULSE_STREAM_INPUT_DIR="$out/stream_in" SHOPPULSE_MODELS_ROOT="$out/models"
+export SHOPPULSE_SINK_MODE=local SHOPPULSE_SPARK_MASTER="local[2]" SHOPPULSE_SHUFFLE_PARTITIONS=4
+export SHOPPULSE_METRICS_PORT=null PYTHONDONTWRITEBYTECODE=1
+if [[ -n "${SMOKE_CSV:-}" ]]; then
+  cp -- "$SMOKE_CSV" "$out/raw/smoke.csv"
+  echo "Nguồn: một CSV smoke đã chọn; không tự suy đoán nguồn gốc."
+else
+  "$PYTHON" -m ingestion.generate_sample --events "$EVENTS" --days 1 --out "$out/raw"
+  echo "Nguồn: dữ liệu mẫu, không đại diện REES46 thật hoặc kết quả trên cụm."
+fi
+if [[ "${DATA_ONLY:-0}" == 1 ]]; then
+  exit 0
+fi
 
-step "1. Ingestion: CSV -> bronze Parquet; PostgreSQL(CSV) -> dim_promotion"
-python -m ingestion.csv_to_parquet
-python -m ingestion.promotions load --from-csv
-
-step "2. Speed layer: replayer (bơm lỗi) -> 4 job streaming"
-rm -rf data/stream_in data/checkpoints data/lake/serving data/lake/bronze/events_stream
-python -m ingestion.replayer --sink files --speed 0 --max-events "$STREAM_EVENTS" \
-  --duplicate-rate 0.01 --late-rate 0.02 --max-late-s 900 --roll-every 2000
-for job in bronze_sink kpi_minute trending; do
-  python -m streaming.$job --source files --available-now --max-files-per-trigger 1
+"$PYTHON" -m ingestion.csv_to_parquet
+"$PYTHON" -m batch.silver
+"$PYTHON" -m batch.gold_kpis
+"$PYTHON" -m ingestion.replayer --input "$out/raw/*.csv" --out-dir "$out/stream_in" --sink files --speed 0 --roll-every 2000
+for job in bronze_sink kpi_minute; do
+  "$PYTHON" -m "streaming.$job" --source files --format json --available-now --max-files-per-trigger 1
 done
-
-step "3. Batch layer: silver -> gold"
-python -m batch.silver
-python -m batch.gold_kpis
-python -m batch.gold_customers
-python -m batch.gold_products
-
-step "4. Analytics & ML"
-python -m ml.purchase_propensity
-python -m ml.als_recommender
-python -m ml.segmentation
-python -m ml.product_graph --engine auto
-python -m ml.timeseries
-python -m ml.stats
-
-step "5. Streaming có trạng thái + chấm điểm bằng mô hình vừa huấn luyện"
-python -m streaming.sessions --source files --available-now --max-files-per-trigger 2
-
-step "6. Lambda: đối soát speed vs batch"
-python -m batch.reconciliation
-
-step "7. Thí nghiệm hiệu năng + MapReduce vs Spark"
-python -m batch.optimization --repeat 3
-python -m batch.format_benchmark
-python -m batch.rdd_vs_dataframe
-python -m mapreduce.export_input
-out=$(bash mapreduce/run_local.sh); echo "$out"
-python -m mapreduce.compare --mr-output data/lake/mapreduce/output_local/pairs.tsv --mr-seconds "$(echo "$out" | awk '{print $4}')"
-
-step "8. Tổng hợp báo cáo benchmark -> docs/results.md"
-python -m benchmarks.report
-echo "XONG. Kết quả: benchmarks/results/*.json, docs/results.md"
+echo "Xong smoke local A: $out. Không chạy Kafka/HDFS thật và không tự đánh dấu batch-stream khớp."

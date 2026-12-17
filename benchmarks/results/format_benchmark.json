@@ -1,0 +1,43 @@
+{
+  "generated_at": "2026-09-25T20:46:36.010477+00:00",
+  "profile": "local",
+  "rows": 299620,
+  "csv": {
+    "size_mb": 82.47,
+    "write_s": 2.19,
+    "full_scan_s": 2.63,
+    "two_column_query_s": 1.54,
+    "size_vs_csv": 1.0
+  },
+  "json": {
+    "size_mb": 146.72,
+    "write_s": 1.76,
+    "full_scan_s": 3.22,
+    "two_column_query_s": 1.07,
+    "size_vs_csv": 1.779
+  },
+  "avro": {
+    "skipped": "Failed to find data source: avro. Avro is built-in but external data source module since Spark 2.4. Please deploy the application as per the deployment section of Apache Avro Data Source Guide."
+  },
+  "parquet_snappy": {
+    "size_mb": 20.32,
+    "write_s": 2.88,
+    "full_scan_s": 0.84,
+    "two_column_query_s": 0.47,
+    "size_vs_csv": 0.246
+  },
+  "parquet_gzip": {
+    "size_mb": 13.99,
+    "write_s": 2.27,
+    "full_scan_s": 0.76,
+    "two_column_query_s": 0.32,
+    "size_vs_csv": 0.17
+  },
+  "orc_zlib": {
+    "size_mb": 13.39,
+    "write_s": 2.64,
+    "full_scan_s": 0.83,
+    "two_column_query_s": 0.33,
+    "size_vs_csv": 0.162
+  }
+}

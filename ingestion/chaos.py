@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import heapq
 import random
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from typing import Iterable, Iterator
 
 
 @dataclass
@@ -31,7 +31,7 @@ class ChaosStats:
     delays_s: list = field(default_factory=list)
 
     def as_dict(self) -> dict:
-        beyond = lambda s: sum(1 for d in self.delays_s if d > s)  # noqa: E731
+        beyond = lambda s: sum(1 for d in self.delays_s if d > s)
         return {"emitted": self.emitted, "duplicates": self.duplicates, "delayed": self.delayed,
                 "max_delay_s": round(self.max_delay_s, 1),
                 "delayed_beyond_600s": beyond(600), "delayed_beyond_300s": beyond(300)}

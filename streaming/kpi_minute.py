@@ -16,9 +16,9 @@ import logging
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
-from shoppulse.quality import is_valid
 from shoppulse.config import Config, load_config
 from shoppulse.io import path_exists
+from shoppulse.quality import is_valid
 from shoppulse.spark import get_spark, setup_logging
 from streaming.common import add_common_args, apply_trigger, read_events, run_query
 from streaming.metrics import install
@@ -44,7 +44,7 @@ def transform(events: DataFrame, cfg: Config, dim: DataFrame | None) -> DataFram
                           .withColumn("cat_l1", F.coalesce("dim_cat_l1", fallback))
     else:
         enriched = deduped.withColumn("cat_l1", fallback)
-    is_ = lambda t: F.col("event_type") == t  # noqa: E731
+    is_ = lambda t: F.col("event_type") == t
     return (enriched.groupBy(F.window("event_ts", cfg.kpi_window).alias("w"), "cat_l1").agg(
                 F.count(F.when(is_("view"), 1)).alias("views"),
                 F.count(F.when(is_("cart"), 1)).alias("carts"),

@@ -101,9 +101,9 @@ def run(dates: list[str], files: int, repeat: int, variants: list[str]) -> dict:
             "write_seconds": write_s,
             "size_mb": round(size / 1e6, 1),
             "bytes_per_row": round(size / max(rows, 1), 1),
-            "q_sessions_seconds": best_of(repeat, lambda: data.select(F.countDistinct("user_session")).collect()),
-            "q_user_lookup_seconds": best_of(repeat, lambda: data.filter(F.col("user_id") == hot_user).count()),
-            "q_distinct_event_id_seconds": best_of(repeat, lambda: data.select(F.countDistinct("event_id")).collect()),
+            "q_sessions_seconds": best_of(repeat, lambda data=data: data.select(F.countDistinct("user_session")).collect()),
+            "q_user_lookup_seconds": best_of(repeat, lambda data=data: data.filter(F.col("user_id") == hot_user).count()),
+            "q_distinct_event_id_seconds": best_of(repeat, lambda data=data: data.select(F.countDistinct("event_id")).collect()),
         }
         if cfg.is_local:
             r["column_mb"] = {k: round(v / 1e6, 1) for k, v in column_sizes(out).items()}

@@ -1,0 +1,41 @@
+{
+  "generated_at": "2026-09-25T20:41:47.931557+00:00",
+  "profile": "local",
+  "vertices": 4786,
+  "edges": 51215,
+  "min_weight": 3,
+  "engine": "native",
+  "pagerank_s": 11.535,
+  "top_pagerank": [
+    {
+      "id": 1000000,
+      "pagerank": 120.37847390383168,
+      "cat_l1": "electronics",
+      "brand": null
+    },
+    {
+      "id": 1000001,
+      "pagerank": 77.61048324415151,
+      "cat_l1": "unknown",
+      "brand": null
+    },
+    {
+      "id": 1000002,
+      "pagerank": 52.81143153281919,
+      "cat_l1": "kids",
+      "brand": "philips"
+    },
+    {
+      "id": 1000003,
+      "pagerank": 42.24388216950839,
+      "cat_l1": "unknown",
+      "brand": "lenovo"
+    },
+    {
+      "id": 1000004,
+      "pagerank": 38.73750898128685,
+      "cat_l1": "unknown",
+      "brand": "samsung"
+    }
+  ]
+}
