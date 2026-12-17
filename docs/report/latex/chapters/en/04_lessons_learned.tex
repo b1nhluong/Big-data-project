@@ -1,0 +1,1329 @@
+\section{4. Lessons Learned}\label{lessons-learned}
+
+This section presents 11 lessons covering the 11 topic categories required by the instructor. Each lesson follows the template: \emph{Problem Description} (context, challenges, system impact), \emph{Approaches Tried} (alternatives and their trade-offs), \emph{Final Solution} (solution, implementation, metrics and results) and \emph{Key Takeaways} (technical insights, best practices, recommendations).
+
+\subsection{4.1 Lesson 1: Data Ingestion}\label{lesson-1-data-ingestion}
+
+\subsubsection{Problem Description}\label{problem-description}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Context and background.} ShopPulse ingests three different kinds of source: (1) historical REES46 CSV files loaded into HDFS in batches; (2) a real-time event stream through Kafka, produced by the replayer; (3) a promotion calendar in PostgreSQL, read in parallel over JDBC.
+\item
+  \textbf{Challenges encountered.}
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    \emph{Duplicates and overlap:} the same event can travel through both the batch path and the stream path; the producer resends on retry; REES46 itself contains 0.42\% duplicates.
+  \item
+    \emph{Late and out-of-order data:} events can be up to 15 minutes late (2\% simulated in \texttt{ingestion/\allowbreak{}chaos.\allowbreak{}py}).
+  \item
+    \emph{Inconsistent quality:} missing \texttt{category\_code} (about 32\%), missing \texttt{brand} (about 17\%), zero-price purchases, different timestamp formats in CSV and JSON.
+  \item
+    \emph{Schema evolution:} new fields must be added to messages without breaking running consumers.
+  \end{enumerate}
+\item
+  \textbf{System impact.} Without a shared identifier, the silver layer double-counts the overlap between batch and stream and inflates revenue. The Lambda reconciliation job could then never reach zero error.
+\end{itemize}
+
+\subsubsection{Approaches Tried}\label{approaches-tried}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Approach 1: deduplicate on all 9 raw columns.} No new column is needed, but every row needs long string comparisons, and floating-point \texttt{price} values may be rounded differently in CSV and JSON.
+\item
+  \textbf{Approach 2: a random UUID at the producer, or the Kafka offset.} Simple for the stream, but the batch path has no Kafka offset. The two paths produce different UUIDs, so the overlap cannot be removed; producer retries also create new UUIDs.
+\item
+  \textbf{Approach 3: schema-less JSON on Kafka.} Flexible during development, but types are not checked at write time, so errors only surface later in Spark.
+\item
+  \textbf{Approach 4 (chosen): a deterministic \texttt{event\_id}, an idempotent producer, a versioned Avro schema and parallel JDBC.} The identifier is identical on every path. \emph{Trade-off:} two genuine events in the same second with the same (user, product, session, type) are treated as duplicates. This happens for less than 0.01\% of events, which is acceptable.
+\end{itemize}
+
+\subsubsection{Final Solution}\label{final-solution}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Deterministic identifier} (\texttt{shoppulse/\allowbreak{}schemas.\allowbreak{}py}): both the Python version (replayer) and the Spark version compute \texttt{event\_id\ =\allowbreak{}\ SHA-1(\allowbreak{}event\_time\ \textbar{}\allowbreak{}\ event\_type\ \textbar{}\allowbreak{}\ product\_id\ \textbar{}\allowbreak{}\ user\_id\ \textbar{}\allowbreak{}\ user\_session)} after normalising time to UTC. The unit test \texttt{test\_event\_id\_python\_matches\_spark} guarantees that both always agree.
+\item
+  \textbf{Three sources:}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    CSV files are loaded immutably into \texttt{bronze/\allowbreak{}events\_batch}, partitioned by \texttt{event\_date}.
+  \item
+    The replayer uses \texttt{acks=\allowbreak{}all}, \texttt{enable.\allowbreak{}idempotence=\allowbreak{}true} and \texttt{user\_id} as the key.
+  \item
+    PostgreSQL is read in parallel by \texttt{campaign\_id} (\texttt{num\allowbreak{}Partitions}, \texttt{lower\allowbreak{}Bound}, \texttt{upper\allowbreak{}Bound}) instead of Sqoop.
+  \end{itemize}
+\item
+  \textbf{Quality and late data:} the shared rule set \texttt{shoppulse/\allowbreak{}quality.\allowbreak{}py} quarantines bad rows in \texttt{events\_quarantine}. Events up to 10 minutes late are handled by the speed layer thanks to the watermark. Anything later is corrected exactly by the nightly batch.
+\item
+  \textbf{Versioning:} in the Avro schema \texttt{ingestion/\allowbreak{}avro/\allowbreak{}event.\allowbreak{}avsc}, every optional field has a \texttt{null} default, which keeps the schema backward compatible.
+\end{itemize}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Table 4.1. Metrics for Lesson 1}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Metric
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Local (measured)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Cluster
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Metric
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Local (measured)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Cluster
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Rows in / valid rows out (bronze → silver) & 300,900 → 299,620 & \textbf{{[}To be measured on the cluster{]}} \\
+Duplicates removed / rows quarantined & 1,262 / 18 (zero-price purchases) & \textbf{{[}To be measured on the cluster{]}} \\
+Share of events matching a promotion & 6.56\% & \textbf{{[}To be measured on the cluster{]}} \\
+Speed vs batch difference after deduplication & 0 (100\% match) & \textbf{{[}To be measured on the cluster{]}} \\
+Replayer throughput & about 46,800 events/s (to files) & \textbf{{[}To be measured with 3 Kafka brokers{]}} \\
+\end{longtable}
+
+\subsubsection{Key Takeaways}\label{key-takeaways}
+
+\begin{itemize}
+\tightlist
+\item
+  Design the event identifier to be \textbf{deterministic from day one}, before the data splits into a batch path and a stream path.
+\item
+  Keep the bronze tier immutable and control the schema with Avro defaults so upgrades do not interrupt consumers.
+\item
+  Inject duplicates, bad records and late events on purpose so that quality is measured with numbers instead of assumed.
+\end{itemize}
+
+\subsection{4.2 Lesson 2: Data Processing with Spark}\label{lesson-2-data-processing-with-spark}
+
+\subsubsection{Problem Description}\label{problem-description-1}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Context and background.} The batch layer processes tens to hundreds of millions of events: rebuilding sessions, RFM scoring, per-brand Gini coefficients, co-viewed product pairs and multi-table joins.
+\item
+  \textbf{Challenges encountered.}
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    \emph{Global window:} the first RFM version used \texttt{ntile(\allowbreak{}5)} over a window without \texttt{partition\allowbreak{}By}, and Spark warned that all data would be moved into a single partition.
+  \item
+    \emph{Exploding self-join and pandas UDAF limits:} generating product pairs with a self-join is quadratic; Spark raises \texttt{INVALID\_PANDAS\_UDF\_PLACEMENT} when a pandas UDAF and built-in aggregates share one \texttt{agg(\allowbreak{})}.
+  \item
+    \emph{Memory management:} pandas UDFs over Arrow plus several cached intermediate tables can exhaust executor memory.
+  \item
+    \emph{Partition tuning and cost-based optimisation:} the default 200 shuffle partitions create many empty tasks on small data; a 3-table join produces 5 Exchange steps without table statistics.
+  \end{enumerate}
+\item
+  \textbf{System impact.} Moving all customer data into one executor causes bottlenecks and out-of-memory errors on real data. Extra shuffles stretch the nightly job.
+\end{itemize}
+
+\subsubsection{Approaches Tried}\label{approaches-tried-1}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Approach 1: global \texttt{ntile} and a classic self-join.} Exact ranks, but everything is gathered into one partition, so it cannot scale out.
+\item
+  \textbf{Approach 2: default settings (CBO off, 200 shuffle partitions, AQE off).} No statistics needed, but the 3-table join picks two consecutive SortMergeJoins with 5 Exchanges.
+\item
+  \textbf{Approach 3 (chosen): parallel \texttt{approx\allowbreak{}Quantile}, higher-order array functions, Kryo/Arrow tuning, AQE and CBO.} \emph{Trade-off:} \texttt{approx\allowbreak{}Quantile} gives approximate quantile boundaries (1\% relative error) but runs in parallel in a single pass. \texttt{ANALYZE\ TABLE} costs one statistics pass, and in return Catalyst chooses a good join order and strategy for every later query.
+\end{itemize}
+
+\subsubsection{Final Solution}\label{final-solution-1}
+
+\begin{itemize}
+\tightlist
+\item
+  RFM moved to \texttt{\_score\_by\_quantiles(\allowbreak{})}, with the option \texttt{-\/\allowbreak{}-rfm-method\ ntile} kept for comparison. Sessions are rebuilt with a window partitioned by \texttt{user\_key}, which runs in parallel per user.
+\item
+  Product pairs are generated with \texttt{collect\_set}, \texttt{array\_sort} and \texttt{flatten(\allowbreak{}transform(\allowbreak{}sequence(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}),\allowbreak{}\ slice(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{})))} within each session, removing the self-join entirely.
+\item
+  The per-brand computation is split into two \texttt{group\allowbreak{}By} operations (built-in aggregates and pandas UDAFs) and joined back on \texttt{brand}.
+\item
+  Kryo serialisation and Arrow are enabled; cached DataFrames are released with \texttt{unpersist(\allowbreak{})} right after use.
+\item
+  The \texttt{local} profile uses 8 shuffle partitions and the \texttt{k8s} profile 64 (targeting about 128 MB per partition), with AQE coalescing always on.
+\item
+  CBO experiment (\texttt{exp\_multi\_join}): register the tables, run \texttt{ANALYZE\ TABLE\ .\allowbreak{}.\allowbreak{}.\allowbreak{}\ COMPUTE\ STATISTICS\ FOR\ COLUMNS}, and enable \texttt{spark.\allowbreak{}sql.\allowbreak{}cbo.\allowbreak{}enabled} and \texttt{join\allowbreak{}Reorder}.
+\end{itemize}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\caption{Table 4.2. Metrics for Lesson 2 (local, 299,620 rows, median of 3 runs)}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Experiment
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Variant
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Time (s)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Physical plan
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Experiment
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Variant
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Time (s)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Physical plan
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+3-table join & Naive (broadcast, AQE, CBO off) & 0.116 & SortMergeJoin, 5 Exchanges \\
+3-table join & Early pruning + broadcast & 0.096 & BroadcastHashJoin, 3 Exchanges \\
+3-table join & \texttt{ANALYZE\ TABLE} + CBO + AQE & 0.100 & BroadcastHashJoin, 3 Exchanges (automatic) \\
+AQE & 200 partitions, off → on & 1.048 → 0.266 & 3.9× faster by coalescing small partitions \\
+High-level API & RDD → DataFrame & 4.190 → 1.403 & 3.0× faster thanks to Catalyst and Tungsten \\
+\end{longtable}
+
+\subsubsection{Key Takeaways}\label{key-takeaways-1}
+
+\begin{itemize}
+\tightlist
+\item
+  Never ignore Spark's warning about an unpartitioned window. Every window over a large table needs \texttt{partition\allowbreak{}By}, or a distributed approximate algorithm instead.
+\item
+  Combining AQE (runtime optimisation) with CBO (statistics-based optimisation) reduces shuffles without hard-coding hints.
+\item
+  Prefer built-in and higher-order functions before writing UDFs, and always release intermediate DataFrames.
+\end{itemize}
+
+\subsection{4.3 Lesson 3: Stream Processing}\label{lesson-3-stream-processing}
+
+\subsubsection{Problem Description}\label{problem-description-2}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Context and background.} The speed layer runs five Structured Streaming jobs at the same time on the same Kafka topic.
+\item
+  \textbf{Challenges encountered.}
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    \emph{Late data:} 2\% of events arrive up to 15 minutes late. Small state (fast results) must be balanced against dropping too many valid events.
+  \item
+    \emph{Choosing output modes:} each task has a different result size and emission semantics.
+  \item
+    \emph{Long-lived state:} tracking tens of thousands of open sessions, each with a product list and a 30-minute timeout, can exhaust the JVM heap.
+  \item
+    \emph{Exactly-once and recovery:} killing a driver or executor mid-batch must neither lose nor double-count events.
+  \end{enumerate}
+\item
+  \textbf{System impact.} Unbounded state causes out-of-memory errors. A watermark that is too short makes the speed layer drift. A non-idempotent sink doubles revenue after every recovery.
+\end{itemize}
+
+\subsubsection{Approaches Tried}\label{approaches-tried-2}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Approach 1: no watermark, or DStream \texttt{update\allowbreak{}State\allowbreak{}By\allowbreak{}Key}.} Late events are never lost, but state grows without bound. DStreams work in processing time and make end-to-end exactly-once hard.
+\item
+  \textbf{Approach 2: a very short watermark (2 minutes), or complete mode everywhere.} State stays small but many late events are dropped. Complete mode over per-minute windows re-emits the whole history on every trigger and does not scale.
+\item
+  \textbf{Approach 3 (chosen): all three output modes, a 10-minute watermark, \texttt{apply\allowbreak{}In\allowbreak{}Pandas\allowbreak{}With\allowbreak{}State} with RocksDB, idempotent sinks.} \emph{Trade-off:} events more than 10 minutes late are dropped by the speed layer, but the batch layer reads them from bronze and corrects the result exactly, which is the Lambda philosophy. \texttt{apply\allowbreak{}In\allowbreak{}Pandas\allowbreak{}With\allowbreak{}State} is slightly slower than built-in SQL functions but allows a custom state machine.
+\end{itemize}
+
+\subsubsection{Final Solution}\label{final-solution-2}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Output mode by data characteristics:} append for raw data (\texttt{bronze\_sink}); update for windowed aggregates and large state (\texttt{kpi\_minute}, \texttt{trending}, \texttt{sessions}); complete only for a small, bounded number of groups (\texttt{category\_summary}, about 15 categories).
+\item
+  \textbf{Bounded state:} each session keeps at most 300 products. The event-time timeout is \texttt{max(\allowbreak{}last\_ts\ +\ 30\ min,\allowbreak{}\ watermark\ +\ 1)}. On the cluster, state is stored in RocksDB outside the JVM heap.
+\item
+  \textbf{Exactly-once:} a replayable source by offset, offsets and state checkpointed on HDFS, and idempotent sinks (Section 2.3). Spark Operator restarts failed drivers. If an upgrade changes the state schema, the runbook explains how to delete that job's checkpoint and read again from the start; idempotent sinks prevent double counting.
+\end{itemize}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Table 4.3. Metrics for Lesson 3}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Metric
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Local (measured)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Cluster
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Metric
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Local (measured)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Cluster
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Exactly-once test (3 output modes, 5\% duplicates, 3 runs) & \textbf{PASS}: 0 lost, 0 duplicated & \textbf{{[}To be measured: kill the driver with \texttt{kill\_streaming\_driver.\allowbreak{}sh}{]}} \\
+\texttt{kpi\_minute} vs batch (1\% duplicates, 2\% up to 15 min late) & 100\% match on views and purchases, 0.0\% revenue error & \textbf{{[}To be measured on the cluster{]}} \\
+Events later than 600 s dropped / alerts raised & 386 of 60,608; 1,226 abandoned carts, 21 bots & \textbf{{[}To be measured on the cluster{]}} \\
+\texttt{sessions} throughput & about 1,100 rows/s & \textbf{{[}To be measured with RocksDB, 2 executors{]}} \\
+\end{longtable}
+
+\subsubsection{Key Takeaways}\label{key-takeaways-2}
+
+\begin{itemize}
+\tightlist
+\item
+  Size the watermark from the \textbf{measured lateness distribution}, and leave the very late tail to the batch layer.
+\item
+  Choose the output mode from the result size; use complete mode only when the number of groups is small and bounded.
+\item
+  Always bound the size of state, and keep the state function separate so it can be unit-tested without Kafka.
+\end{itemize}
+
+\subsection{4.4 Lesson 4: Data Storage}\label{lesson-4-data-storage}
+
+\subsubsection{Problem Description}\label{problem-description-3}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Context and background.} The data lake stores 285 million events in three tiers on HDFS (RF=3), while Redis and Cassandra serve real-time queries.
+\item
+  \textbf{Challenges encountered.}
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    \emph{Format:} CSV or JSON takes 4--7 times more space and forces Spark to read columns it does not need.
+  \item
+    \emph{Physical layout:} even with Parquet Snappy, when data is unsorted the two string columns \texttt{event\_id} and \texttt{user\_session} take about 83\% of the file size.
+  \item
+    \emph{Small files:} micro-batch streaming writes produce thousands of small files and consume NameNode memory.
+  \item
+    \emph{Hot and cold data:} the last 10 minutes must be readable in under 10 ms, while data from 6 months ago only feeds periodic model training.
+  \end{enumerate}
+\item
+  \textbf{System impact.} The wrong format or layout fills the laptops' disks 2--4 times faster and increases read latency. Small files slow down the NameNode and the planning step of Spark and Trino.
+\end{itemize}
+
+\subsubsection{Approaches Tried}\label{approaches-tried-3}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Approach 1: plain CSV or JSON.} Human-readable, but JSON is 1.78× larger than CSV, and both are 3--5× slower than Parquet for column filtering.
+\item
+  \textbf{Approach 2: default Parquet Snappy, unsorted, \texttt{event\_id} as a hex string.} 75\% smaller than CSV, but one day of real data still takes 567.1 MB.
+\item
+  \textbf{Approach 3: ORC with Zlib.} The best compression (16\% of CSV), but weaker support in the Python ecosystem than Parquet.
+\item
+  \textbf{Approach 4 (chosen): hot/warm/cold tiers; Parquet Snappy for the warm tier; sorted Parquet with a binary \texttt{event\_id} and Zstd for the cold tier; Avro for Kafka; safe compaction.} A balance between query speed, disk space and access from several tools.
+\end{itemize}
+
+\subsubsection{Final Solution}\label{final-solution-3}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Formats:} Avro for Kafka (row-oriented, with a schema for each record); Parquet Snappy for silver and gold (column pruning and predicate pushdown).
+\item
+  \textbf{Bronze layout tuning} (\texttt{batch/\allowbreak{}bronze\_layout\_benchmark.\allowbreak{}py}):
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Sort by \texttt{(\allowbreak{}user\_session,\allowbreak{}\ event\_ts)} so the events of one session share a row group. Thanks to dictionary and RLE encoding, \texttt{user\_session} shrinks from 211.9 MB to 22.7 MB.
+  \item
+    Store \texttt{event\_id} as 20 binary bytes instead of a hex string: from 258 MB to 144.2 MB.
+  \item
+    Compress with Zstd.
+  \end{itemize}
+\item
+  \textbf{Partitioning and small files:}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Every large event table is partitioned by \texttt{event\_date}, which matches the daily query pattern and lets Spark prune partitions.
+  \item
+    \texttt{bronze\_sink} uses a 1-minute trigger.
+  \item
+    \texttt{batch/\allowbreak{}compaction.\allowbreak{}py} compacts static partitions with more than 8 files by writing to a temporary directory and renaming atomically. It never compacts inside a running streaming sink directory, which would break the \texttt{\_spark\_metadata} log.
+  \end{itemize}
+\item
+  \textbf{Hot/warm/cold tiers:}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Hot (milliseconds):} Redis (1-hour TTL) and Cassandra (1--30 day TTLs, \texttt{Time\allowbreak{}Window\allowbreak{}Compaction\allowbreak{}Strategy} for \texttt{kpi\_minute}).
+  \item
+    \emph{Warm (seconds):} silver and gold as Parquet on HDFS, queried through Trino.
+  \item
+    \emph{Cold:} immutable bronze with Zstd, plus HDFS snapshots.
+  \end{itemize}
+\end{itemize}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}@{}}
+\caption{Table 4.4. Format comparison (local, 299,620 rows)}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Format
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Size (MB)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+vs CSV
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Write (s)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Full scan (s)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+2-column query (s)
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Format
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Size (MB)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+vs CSV
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Write (s)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Full scan (s)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+2-column query (s)
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+CSV & 82.47 & 1.00 & 2.19 & 2.63 & 1.54 \\
+JSON & 146.72 & 1.78 & 1.76 & 3.22 & 1.07 \\
+Parquet Snappy & 20.32 & 0.25 & 2.88 & 0.84 & 0.47 \\
+Parquet Gzip & 13.99 & 0.17 & 2.27 & 0.76 & 0.32 \\
+ORC Zlib & 13.39 & 0.16 & 2.64 & 0.83 & 0.33 \\
+\end{longtable}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}@{}}
+\caption{Table 4.5. Parquet layout tuning on real REES46 data (17 Nov 2019, 6,395,377 rows)}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Layout
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Codec
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+MB
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+vs baseline
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bytes/row
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Session query (s)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+User lookup (s)
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Layout
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Codec
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+MB
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+vs baseline
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bytes/row
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Session query (s)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+User lookup (s)
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+baseline\_random & snappy & 567.1 & 1.000 & 88.7 & 1.416 & 0.062 \\
+sorted & snappy & 404.1 & 0.713 & 63.2 & 0.656 & 0.043 \\
+sorted\_binary\_id & snappy & 291.7 & 0.514 & 45.6 & 0.583 & 0.035 \\
+sorted\_zstd & zstd & 242.4 & 0.427 & 37.9 & 0.647 & 0.033 \\
+\end{longtable}
+
+\subsubsection{Key Takeaways}\label{key-takeaways-3}
+
+\begin{itemize}
+\tightlist
+\item
+  Use columnar formats for analytics and row formats for the message queue. Sorting by the query key and compressing with Zstd alone cut storage by \textbf{57.3\%} and made session queries \textbf{2.2×} faster on real data.
+\item
+  Separating hot, warm and cold data with automatic TTLs keeps the NoSQL cluster small without manual deletion.
+\item
+  Never compact files inside the output directory of a running Structured Streaming query.
+\end{itemize}
+
+\subsection{4.5 Lesson 5: System Integration}\label{lesson-5-system-integration}
+
+\subsubsection{Problem Description}\label{problem-description-4}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Context and background.} ShopPulse integrates more than 10 distributed services across 5 Kubernetes namespaces.
+\item
+  \textbf{Challenges encountered.}
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    \emph{Runtime compatibility:} Spark 3.5 on Java 21 breaks pandas UDFs (\texttt{Python\ worker\ exited\ unexpectedly}) because of an Arrow incompatibility; a mismatched \texttt{PYSPARK\_PYTHON} causes \texttt{PYTHON\_VERSION\_MISMATCH}; connector JARs must match Spark 3.5.7 and Scala 2.12 exactly.
+  \item
+    \emph{Service discovery:} pods in \texttt{compute} must find services in \texttt{storage} and \texttt{kafka} without hard-coded IP addresses.
+  \item
+    \emph{Cascading failure:} when Cassandra is overloaded, each API request waits for the full 2-second timeout, exhausting the workers and taking down endpoints that do not even use Cassandra.
+  \item
+    \emph{Load balancing:} traffic must be spread evenly across brokers, Cassandra nodes and API pods.
+  \end{enumerate}
+\item
+  \textbf{System impact.} A wrong runtime version breaks the pipeline at the silver tier. Without a circuit breaker, a failure in one backend spreads to the whole serving layer.
+\end{itemize}
+
+\subsubsection{Approaches Tried}\label{approaches-tried-4}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Approach 1: download connectors with \texttt{-\/\allowbreak{}-packages} at start-up and hard-code addresses.} Quick to start, but every pod restart depends on the Internet, versions drift, and the code cannot move between \texttt{local} and \texttt{k8s}.
+\item
+  \textbf{Approach 2: timeouts only, no circuit breaker.} Simple, but when a backend is down every new request still waits for the full timeout before failing, which raises p99 latency.
+\item
+  \textbf{Approach 3 (chosen): profile-based configuration, CoreDNS names, pinned images, a circuit breaker with graceful degradation, and multi-level load balancing.} More infrastructure work at the start, in exchange for no compatibility errors and isolated failures.
+\end{itemize}
+
+\subsubsection{Final Solution}\label{final-solution-4}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Service discovery:} every address uses the in-cluster name \texttt{\textless{}service\textgreater{}.\allowbreak{}\textless{}namespace\textgreater{}.\allowbreak{}svc.\allowbreak{}cluster.\allowbreak{}local}, set in the \texttt{k8s} profile of \texttt{conf/\allowbreak{}shoppulse.\allowbreak{}yaml}.
+\item
+  \textbf{Compatibility:} Java 17 is pinned in the Spark image and on CI; \texttt{PYSPARK\_PYTHON} is set to the current interpreter automatically; all JARs are bundled at image build time. Init jobs wait for all 3 DataNodes; \texttt{make\ k8s-core} uses \texttt{kubectl\ wait}; Airflow retries twice.
+\item
+  \textbf{Circuit breaker} (\texttt{serving/\allowbreak{}api/\allowbreak{}circuit\_breaker.\allowbreak{}py}):
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Two independent breakers: Cassandra (opens after 5 consecutive failures, stays open 30 s) and Redis (5 failures, 15 s).
+  \item
+    Lifecycle \texttt{CLOSED\ →\ OPEN\ →\ HALF\_OPEN}. In \texttt{HALF\_OPEN} exactly one trial request is allowed; concurrent requests fail fast.
+  \item
+    Exports the metric \texttt{shoppulse\_circuit\_breaker\_state} and the alert \texttt{Circuit\allowbreak{}Breaker\allowbreak{}Open}.
+  \item
+    \emph{Graceful degradation:} when the Cassandra breaker is open, the recommendation endpoint returns trending products from Redis (\texttt{source:\ trending\_degraded}) instead of an error 500. Other endpoints return HTTP 503 immediately with \texttt{Retry-After}.
+  \end{itemize}
+\item
+  \textbf{Load balancing:} a Kubernetes Service spreads traffic over 2--6 API pods; the Cassandra driver uses \texttt{Token\allowbreak{}Aware\allowbreak{}Policy} to route each query straight to a replica; Kafka spreads data by \texttt{hash(\allowbreak{}user\_id)} over 6 partitions.
+\end{itemize}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\caption{Table 4.6. Metrics for Lesson 5}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Item
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Result
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Item
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Result
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Unit test of the circuit-breaker lifecycle, single trial request in HALF\_OPEN & \textbf{PASS} \\
+Unit test of graceful degradation when the Cassandra breaker is open & \textbf{PASS}: recommendations return HTTP 200 from Redis; other endpoints return 503 + \texttt{Retry-After} \\
+CI test suite on Java 17 & \textbf{42/42 PASS} \\
+Time to build the cluster from scratch (\texttt{k8s-core} → \texttt{k8s-serving}) & \textbf{{[}To be measured on the cluster{]}} \\
+\end{longtable}
+
+\subsubsection{Key Takeaways}\label{key-takeaways-4}
+
+\begin{itemize}
+\tightlist
+\item
+  Pin the whole version matrix (JDK, Spark, Scala, JARs) in the Dockerfile and check it on CI from the start.
+\item
+  Every call from the serving layer to a distributed database needs a circuit breaker and a fallback.
+\item
+  Data-aware load balancing (token-aware for Cassandra, key-partitioned for Kafka) reduces network hops inside the cluster.
+\end{itemize}
+
+\subsection{4.6 Lesson 6: Performance Optimization}\label{lesson-6-performance-optimization}
+
+\subsubsection{Problem Description}\label{problem-description-5}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Context and background.} Batch and ML jobs perform many expensive operations: joining the large event table with user features and products, running UDFs, reusing one DataFrame for several gold tables, and handling key skew on very popular products (the top 5 products account for 12.3\% of all events).
+\item
+  \textbf{Challenges encountered.}
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    \emph{Shuffle:} a sort-merge join between two large tables shuffles and sorts both sides (3 Exchanges); a 3-table join reaches 5 Exchanges.
+  \item
+    \emph{UDF cost:} Python UDFs send every row to a Python process and are many times slower than native expressions.
+  \item
+    \emph{Skew:} a few flash-sale products have tens of times more events than average, creating straggler tasks.
+  \item
+    \emph{Recomputation and resource allocation:} \texttt{silver/\allowbreak{}events} was re-read from disk for 5 KPI tables; a fixed number of executors wasted resources on a 24--32 GB cluster.
+  \end{enumerate}
+\item
+  \textbf{System impact.} Batch jobs took 3--5 times longer, risking the nightly deadline and competing with the streaming jobs for resources.
+\end{itemize}
+
+\subsubsection{Approaches Tried}\label{approaches-tried-5}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Approach 1: Python UDFs, default sort-merge join, no cache, AQE off.} Easy to write but the slowest: UDF 1.331 s; join 1.120 s; AQE off 1.048 s.
+\item
+  \textbf{Approach 2: broadcast every table and cache every DataFrame.} Fast on small data, but drivers run out of memory when a table exceeds the broadcast threshold, and memory is wasted on tables used only once.
+\item
+  \textbf{Approach 3: manual salting for skewed joins.} Splits hot keys into 8 parts. Useful under extreme skew, but on moderate skew the right side must be replicated 8 times (1.116 s, slower than AQE).
+\item
+  \textbf{Approach 4 (chosen): tuning by data characteristics.} Native expressions first, then pandas UDFs; broadcast small tables; two-sided bucketing for repeated large joins; AQE and CBO on; selective caching with \texttt{MEMORY\_AND\_DISK}; dynamic allocation for batch jobs.
+\end{itemize}
+
+\subsubsection{Final Solution}\label{final-solution-5}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Joins:} small dimension tables use \texttt{broadcast(\allowbreak{})}. Two large tables joined repeatedly on \texttt{user\_key} are bucketed with the same bucket count and sorted by the key, removing two of three shuffles (3 → 1 Exchange). The 3-table join applies early pruning and CBO (5 → 3 Exchanges).
+\item
+  \textbf{UDFs:} row-by-row Python UDFs are replaced by native expressions or Arrow-vectorised pandas UDFs.
+\item
+  \textbf{Caching:} only DataFrames used by two or more actions are cached, and they are released right after.
+\item
+  \textbf{Resources:} batch jobs enable \texttt{spark.\allowbreak{}dynamic\allowbreak{}Allocation.\allowbreak{}enabled}; a ResourceQuota in the \texttt{compute} namespace stops batch jobs from starving the speed layer.
+\end{itemize}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\caption{Table 4.7. Metrics for Lesson 6 (local, 299,620 rows, median of 3 runs)}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Group
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Variant
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Time (s)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Plan notes
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Group
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Variant
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Time (s)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Plan notes
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+2-table join & sort\_merge & 1.120 & SortMergeJoin, 3 Exchanges \\
+& broadcast & 0.496 & BroadcastHashJoin, 2.26× faster \\
+& bucketed & 0.537 & SortMergeJoin, 1 Exchange \\
+UDF & Python → pandas → native & 1.331 → 0.689 → 0.263 & Native is 5.06× faster \\
+Caching (3 queries) & none → MEMORY\_ONLY → MEMORY\_AND\_DISK & 0.684 → 0.383 → 0.349 & About 49\% less time \\
+Partition pruning & unpartitioned → partitioned & 0.200 → 0.156 & \texttt{Partition\allowbreak{}Filters} present in the plan \\
+Skewed join & AQE off / AQE skew join / salting & 0.940 / 0.943 / 1.116 & Salting only pays off under extreme skew \\
+\end{longtable}
+
+\subsubsection{Key Takeaways}\label{key-takeaways-5}
+
+\begin{itemize}
+\tightlist
+\item
+  On small data, evaluate tuning by \textbf{the number of Exchanges and the join type in the physical plan} as well as by time, because removing a shuffle pays off far more on real data.
+\item
+  Order of preference: native expressions, then pandas UDFs, and Python UDFs last. Cache only DataFrames that are actually reused.
+\item
+  Keep AQE on by default; write manual salting only for extreme skew.
+\end{itemize}
+
+\subsection{4.7 Lesson 7: Monitoring \& Debugging}\label{lesson-7-monitoring-debugging}
+
+\subsubsection{Problem Description}\label{problem-description-6}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Context and background.} Streaming jobs run continuously, unlike batch jobs which finish, alongside Kafka, HDFS, Cassandra, Redis and the API on many pods.
+\item
+  \textbf{Challenges encountered.}
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    \emph{No visibility when a job slows down or hangs:} the Spark UI is only available while the driver is alive, keeps no history and raises no alert when the processing rate falls below the input rate.
+  \item
+    \emph{Scattered logs:} when the API returns 503 or a micro-batch fails, running \texttt{kubectl\ logs} by hand over dozens of pods is slow, and logs are lost when pods restart.
+  \item
+    \emph{Errors at shutdown:} if a \texttt{Streaming\allowbreak{}Query\allowbreak{}Listener} is not removed before \texttt{spark.\allowbreak{}stop(\allowbreak{})}, the JVM keeps calling into a closed Python process and raises \texttt{Py4JNetwork\allowbreak{}Exception}.
+  \end{enumerate}
+\item
+  \textbf{System impact.} Dashboards fall behind (consumer lag grows), or the watermark drops events without anyone noticing, until the nightly reconciliation finds the gap.
+\end{itemize}
+
+\subsubsection{Approaches Tried}\label{approaches-tried-6}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Approach 1: manual checks with the Spark UI and \texttt{kubectl\ logs}.} No resource cost, but no history, no proactive alerting, and logs disappear after an OOMKill.
+\item
+  \textbf{Approach 2: ELK (Elasticsearch, Logstash, Kibana).} Powerful full-text search, but Elasticsearch needs 4--6 GB of RAM for logs alone, which does not fit a laptop cluster.
+\item
+  \textbf{Approach 3 (chosen): Prometheus, Grafana, a Python listener, and Loki with Promtail over JSON logs.} \emph{Trade-off:} Loki indexes only labels (namespace, pod, level, logger) instead of full text, but needs only 256--512 MiB of RAM and can be searched with LogQL inside Grafana.
+\end{itemize}
+
+\subsubsection{Final Solution}\label{final-solution-6}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Multi-level metrics:} 9 metrics per streaming query; consumer lag per consumer group; under-replicated partitions; API latency, request count and circuit-breaker state. The listener is always removed before \texttt{spark.\allowbreak{}stop(\allowbreak{})}.
+\item
+  \textbf{Alerts and dashboards:} 8 Prometheus rules (Section 3.7); 2 Grafana dashboards generated from code.
+\item
+  \textbf{Log aggregation:} one-line JSON logs with \texttt{ts}, \texttt{level}, \texttt{logger}, \texttt{msg}; the API adds \texttt{X-Request-ID}; the official \texttt{grafana/\allowbreak{}loki} and \texttt{grafana/\allowbreak{}promtail} charts; Loki is preconfigured as a Grafana data source.
+\item
+  \textbf{Root cause analysis (RCA) procedures, recorded in the runbook:}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Case 1, Lambda reconciliation mismatch:} speed had 1 extra purchase and 63.51 less revenue. Tracing the pipeline showed that the speed layer lacked the zero-price rule, and that the comparison included a last minute window that had not closed. The rules were moved into \texttt{shoppulse/\allowbreak{}quality.\allowbreak{}py} and the last window was excluded → 100\% match.
+  \item
+    \emph{Case 2, \texttt{Py4JNetwork\allowbreak{}Exception} on shutdown:} the stack trace showed JVM callbacks after Python had exited. A listener-removal step was added to \texttt{streaming/\allowbreak{}common.\allowbreak{}py}.
+  \item
+    \emph{Operational case, high consumer lag:} compare the input rate with the processing rate in Grafana → open the Spark UI to check batch duration → filter Loki logs by \texttt{level=\allowbreak{}ERROR} → add executors (up to 6, the number of partitions) or tune \texttt{-\/\allowbreak{}-max-per-trigger}.
+  \end{itemize}
+\end{itemize}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\caption{Table 4.8. Metrics for Lesson 7}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Item
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Result
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Item
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Result
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Metrics / alert rules / code-generated dashboards & 9 metrics per query · 8 rules · 2 dashboards \\
+JSON log aggregation with Loki and Promtail & Configured; \textbf{{[}End-to-end check on the cluster{]}} \\
+Time from incident to alert (chaos tests) & \textbf{{[}To be measured on the cluster{]}} \\
+\end{longtable}
+
+\subsubsection{Key Takeaways}\label{key-takeaways-6}
+
+\begin{itemize}
+\tightlist
+\item
+  The two most important signals of a streaming system are \textbf{processing rate divided by input rate} and \textbf{consumer lag}. Every performance problem shows up there before users see a stale dashboard.
+\item
+  Managing dashboards and alerts as code, together with lightweight JSON logging, lets the whole monitoring stack be rebuilt with one command.
+\item
+  Every alert should link to its runbook procedure to shorten the time to repair.
+\end{itemize}
+
+\subsection{4.8 Lesson 8: Scaling}\label{lesson-8-scaling}
+
+\subsubsection{Problem Description}\label{problem-description-7}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Context and background.} The system must run from one machine (300,000 sample events) up to a 2--3 laptop cluster (285 million events, 60× replay, 10× flash-sale peaks), and serve the API to hundreds of users.
+\item
+  \textbf{Challenges encountered.}
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    \emph{Limits of vertical scaling:} growing one Spark JVM beyond 8--10 GB lengthens GC pauses and quickly hits the RAM ceiling of one machine.
+  \item
+    \emph{Limits of horizontal scaling:} with 6 Kafka partitions, more than 6 executors do not help a streaming job; shuffling across laptops is expensive.
+  \item
+    \emph{Variable load:} API traffic spikes during flash sales while batch jobs run once a night; static allocation wastes resources.
+  \item
+    \emph{ML quality on sparse data:} at first ALS reached only NDCG@10 = 0.064, below the ``most popular'' baseline (0.142), because the random sample had no per-user preference signal.
+  \end{enumerate}
+\item
+  \textbf{System impact.} Without resource planning, pods are evicted or OOMKilled; without autoscaling, API latency rises sharply under traffic spikes.
+\end{itemize}
+
+\subsubsection{Approaches Tried}\label{approaches-tried-7}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Approach 1: vertical scaling, everything on one large machine or Docker Compose.} No network cost, but limited to one machine, no high availability, and it does not meet the Kubernetes requirement.
+\item
+  \textbf{Approach 2: static allocation for Spark and the API.} Predictable, but wastes RAM when idle and competes for resources when batch runs alongside the speed layer.
+\item
+  \textbf{Approach 3 (chosen): horizontal scaling on k3s, two-level autoscaling (HPA for the API, dynamic allocation for Spark batch), per-namespace resource budgets and storage cost optimisation.} \emph{Trade-off:} anti-affinity and quotas must be configured, new pods take about 15--30 s, and shuffles over Tailscale are costly.
+\end{itemize}
+
+\subsubsection{Final Solution}\label{final-solution-7}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Horizontal vs vertical:} stateful services (Kafka, HDFS, Cassandra) scale out by node count, with anti-affinity so each laptop holds one replica; heaps per pod stay moderate (1--2 GB). Streaming jobs scale with the number of Kafka partitions.
+\item
+  \textbf{Autoscaling:} an HPA for the API from 2 to 6 pods when CPU exceeds 60\%; dynamic allocation for batch jobs.
+\item
+  \textbf{Resource planning} over 24--32 GB of total RAM: storage and Kafka about 10 GB; Spark 8--12 GB; serving (Trino, API, Superset) 4--6 GB; monitoring about 2 GB.
+\item
+  \textbf{Cost optimisation:} Parquet and the \texttt{sorted\_zstd} layout reduce storage (Lesson 4); automatic TTLs in Redis, Cassandra and Loki; batch jobs run off-peak; compute can be scaled to zero at the end of the day while data stays on persistent volumes.
+\item
+  \textbf{ML quality:} the sample generator was fixed to include per-user category preferences, and the baseline is evaluated on the same set of users. ALS (new products only) reaches NDCG@10 = 0.162 against a baseline of 0.137.
+\end{itemize}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Table 4.9. Metrics for Lesson 8}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Item
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Local
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Cluster
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Item
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Local
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Cluster
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Size of one day of real REES46 data & 567.1 → 242.4 MB (−57.3\%) & \textbf{{[}To be measured: 7 months on HDFS{]}} \\
+ALS vs baseline (NDCG@10) & 0.162 vs 0.137 & \textbf{{[}To be measured on real data{]}} \\
+Strong scaling (1/2/4 executors: silver, gold\_customers, ALS) & --- & \textbf{{[}To be measured on the cluster{]}} \\
+Weak scaling (1 month/1 executor → 4 months/4 executors) & --- & \textbf{{[}To be measured on the cluster{]}} \\
+API under Locust with 50/200/500 users: p95 and pod count & --- & \textbf{{[}To be measured on the cluster{]}} \\
+\end{longtable}
+
+\subsubsection{Key Takeaways}\label{key-takeaways-7}
+
+\begin{itemize}
+\tightlist
+\item
+  Set resource budgets per tier before deploying: an unbounded Spark job can take all the RAM of storage pods on the same node.
+\item
+  Scaling out only helps until network shuffle costs exceed the computation saved. Reducing data (formats, layout) and removing shuffles (bucketing, broadcast) are often more effective than adding machines.
+\item
+  For ML, always compare with a simple baseline on the same evaluation set to detect weak data signals early.
+\end{itemize}
+
+\subsection{4.9 Lesson 9: Data Quality \& Testing}\label{lesson-9-data-quality-testing}
+
+\subsubsection{Problem Description}\label{problem-description-8}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Context and background.} Two independent processing layers compute KPIs from noisy data (zero prices, missing labels, duplicates, late events).
+\item
+  \textbf{Challenges encountered.}
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    \emph{Logic drift between the layers:} the first reconciliation showed the speed layer off by 1 purchase and 63.51 in revenue, although each layer passed its own unit tests.
+  \item
+    \emph{Testing stateful, exactly-once streaming:} running a real Kafka in every test is slow and flaky on CI.
+  \item
+    \emph{Tests polluting real results:} the report writer originally wrote straight into \texttt{benchmarks/\allowbreak{}results/\allowbreak{}}, so every \texttt{pytest} run overwrote the 300,000-row report with 6,000-row fixture numbers.
+  \item
+    \emph{Performance testing:} API p95 latency and throughput must be measured, and slowdowns in Spark queries detected early.
+  \end{enumerate}
+\item
+  \textbf{System impact.} Inconsistent quality rules undermine trust between the real-time dashboard and the end-of-day report; overwritten benchmark files corrupt the numbers in the report.
+\end{itemize}
+
+\subsubsection{Approaches Tried}\label{approaches-tried-8}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Approach 1: separate filter conditions in each job.} Quick at first, but it immediately led to the speed layer missing the zero-price rule.
+\item
+  \textbf{Approach 2: visual checks in notebooks only.} Not reproducible, and regressions slip through when several people commit.
+\item
+  \textbf{Approach 3 (chosen): a single data-quality module, automated Lambda reconciliation, and several testing levels (unit, integration, performance, chaos).} More work writing fixtures at first, in exchange for confident refactoring and automatic detection of cross-layer errors on CI.
+\end{itemize}
+
+\subsubsection{Final Solution}\label{final-solution-8}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Data validation:}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    All rules live in \texttt{shoppulse/\allowbreak{}quality.\allowbreak{}py}: \texttt{dq\_reason(\allowbreak{})} for batch (quarantine into \texttt{events\_quarantine}) and \texttt{is\_valid(\allowbreak{})} for the streaming jobs.
+  \item
+    Every silver run writes \texttt{silver\_dq.\allowbreak{}json}.
+  \item
+    The nightly reconciliation job excludes unclosed windows and compares speed with batch per day and category.
+  \end{itemize}
+\item
+  \textbf{Unit and integration tests} (pytest on GitHub Actions, Java 17):
+
+  \begin{itemize}
+  \tightlist
+  \item
+    40 unit tests. The sessionisation state machine is tested with a fake \texttt{Group\allowbreak{}State}.
+  \item
+    2 integration tests: the CSV → bronze → silver → gold pipeline, and exactly-once over 3 streaming runs with 5\% duplicates.
+  \item
+    The variable \texttt{SHOPPULSE\_REPORT\_DIR} makes tests write reports to a temporary directory, so \texttt{benchmarks/\allowbreak{}results/\allowbreak{}} is never polluted.
+  \end{itemize}
+\item
+  \textbf{Performance and chaos testing:}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Locust reproduces a realistic traffic mix: 50\% recommendations, 25\% trending, 15\% also-viewed, 10\% profiles; the target p95 is below 250 ms.
+  \item
+    The Spark benchmark scripts run 3 times, take the median, and are summarised automatically into \texttt{docs/\allowbreak{}results.\allowbreak{}md}.
+  \item
+    4 chaos scenarios on the cluster.
+  \end{itemize}
+\end{itemize}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Table 4.10. Metrics for Lesson 9}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Test level
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Tool
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Result
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Test level
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Tool
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Result
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Lint & \texttt{ruff\ -\/\allowbreak{}-select\ F,\allowbreak{}E9} & 0 errors \\
+Unit + integration & pytest (local Spark, Java 17) & \textbf{42/42 PASS} \\
+Silver data quality & \texttt{silver\_dq.\allowbreak{}json} & 300,900 → 299,620 rows; 18 quarantined; 1,262 duplicates removed \\
+Lambda reconciliation & \texttt{batch/\allowbreak{}reconciliation.\allowbreak{}py} & 100\% match on views and purchases; 0.0\% revenue error \\
+MapReduce vs Spark & \texttt{mapreduce/\allowbreak{}compare.\allowbreak{}py} & 98,700 pairs, 0 mismatches \\
+API performance, chaos & Locust, \texttt{tests/\allowbreak{}chaos/\allowbreak{}*.\allowbreak{}sh} & \textbf{{[}To be measured on the cluster{]}} \\
+\end{longtable}
+
+\subsubsection{Key Takeaways}\label{key-takeaways-8}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Reconciling speed and batch} is the most valuable test of a Lambda system: it catches business-logic drift that per-component unit tests cannot see.
+\item
+  Data-validation rules must live in one shared module and never be copied between batch and streaming.
+\item
+  The test environment must be fully isolated, including file paths and report directories.
+\end{itemize}
+
+\subsection{4.10 Lesson 10: Security \& Governance}\label{lesson-10-security-governance}
+
+\subsubsection{Problem Description}\label{problem-description-9}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Context and background.} ShopPulse processes behaviour data tied to personal \texttt{user\_id}s. Many components access Kafka, HDFS, Cassandra, Redis and PostgreSQL.
+\item
+  \textbf{Challenges encountered.}
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    \emph{Personal data leakage:} keeping the raw \texttt{user\_id} in silver and gold could expose identities through dashboards and logs.
+  \item
+    \emph{Loose permissions:} default Cassandra and Kafka accounts let any client read and write anything; committing passwords to Git is dangerous.
+  \item
+    \emph{Audit:} API access must be recorded without writing raw \texttt{user\_id}s to logs.
+  \item
+    \emph{Compliance:} data must be documented, retention defined, and user data erasable on request.
+  \end{enumerate}
+\item
+  \textbf{System impact.} Leaking personal data violates data-protection rules; a compromised service could delete raw data or forge alerts.
+\end{itemize}
+
+\subsubsection{Approaches Tried}\label{approaches-tried-9}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Approach 1: rely on the private Tailscale network and keep the raw \texttt{user\_id}.} Fast, but no defence in depth: any pod can reach every database.
+\item
+  \textbf{Approach 2: AES encryption of \texttt{user\_id} plus full Kerberos and in-cluster mTLS.} The strongest protection, but the operational complexity is beyond a laptop cluster, and reversible encryption is risky if the key leaks.
+\item
+  \textbf{Approach 3 (chosen): practical defence in depth.} Least-privilege access per client, salted SHA-256 hashing, structured audit logging, data documentation and TTLs. \emph{Trade-off:} salted hashes cannot be reversed but still allow joins across tables; the salt must be kept as a long-term secret. The group documents that in-cluster TLS and Kerberos are not enabled.
+\end{itemize}
+
+\subsubsection{Final Solution}\label{final-solution-9}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Least-privilege access control:}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Kafka:} SCRAM-SHA-512 and ACLs. The replayer may only write to \texttt{shoppulse.\allowbreak{}events}, not to \texttt{shoppulse.\allowbreak{}alerts}.
+  \item
+    \emph{Cassandra:} \texttt{Password\allowbreak{}Authenticator} and \texttt{Cassandra\allowbreak{}Authorizer} enabled; separate roles \texttt{shoppulse\_writer} (read and write) and \texttt{dashboard\_reader} (read only).
+  \item
+    \emph{HDFS:} \texttt{/\allowbreak{}shoppulse/\allowbreak{}raw} and \texttt{/\allowbreak{}shoppulse/\allowbreak{}bronze} have mode 700 and an ACL for the \texttt{spark} user only; Trino and dashboards read only silver and gold.
+  \item
+    \emph{Kubernetes:} default-deny ingress NetworkPolicies for \texttt{storage} and \texttt{kafka}; minimal RBAC for service accounts; passwords in Secrets; the API container runs as non-root.
+  \end{itemize}
+\item
+  \textbf{Personal data protection:}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \texttt{user\_key\ =\allowbreak{}\ SHA-256(\allowbreak{}salt\ \textbar{}\allowbreak{}\textbar{}\allowbreak{}\ user\_id)}, computed identically in silver, in the speed layer and in the API.
+  \item
+    Traffic between laptops is encrypted by Tailscale's WireGuard.
+  \end{itemize}
+\item
+  \textbf{Audit logging:} the API middleware writes JSON logs with timestamp, \texttt{request\_id}, method, route, status, latency and client address. The log never contains the raw \texttt{user\_id}, which is checked automatically in \texttt{tests/\allowbreak{}unit/\allowbreak{}test\_api.\allowbreak{}py}. Every change to infrastructure manifests is tracked in Git history.
+\item
+  \textbf{Governance:} \texttt{docs/\allowbreak{}data-dictionary.\allowbreak{}md} documents every table, column and lineage; retention is explicit (Redis 1 hour, Cassandra 1--30 days, Kafka 7 days, Loki 7 days). The right to erasure is implemented by deleting by \texttt{user\_key} in serving and gold, and excluding the user from the next rebuild from bronze.
+\end{itemize}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Table 4.11. Security verification matrix}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Verification scenario
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Expected
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Status
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Verification scenario
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Expected
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Status
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+API audit log & A JSON \texttt{api\_access} record without the raw \texttt{user\_id} & \textbf{PASS} (CI) \\
+Same \texttt{user\_id} hash in Spark and the API & 100\% match & \textbf{PASS} (CI) \\
+Replayer writes to \texttt{shoppulse.\allowbreak{}alerts} & Denied (\texttt{Topic\allowbreak{}Authorization\allowbreak{}Exception}) & \textbf{{[}To be verified on the cluster{]}} \\
+\texttt{dashboard\_reader} runs \texttt{INSERT} on Cassandra & Denied (\texttt{Unauthorized}) & \textbf{{[}To be verified on the cluster{]}} \\
+A pod outside the allowed namespaces connects to Cassandra & Timeout from the NetworkPolicy & \textbf{{[}To be verified on the cluster{]}} \\
+\end{longtable}
+
+\subsubsection{Key Takeaways}\label{key-takeaways-9}
+
+\begin{itemize}
+\tightlist
+\item
+  Defence in depth (network → RBAC → database ACLs → anonymisation) limits the damage when one component fails.
+\item
+  Salted hashing allows safe analysis and joins without keeping raw personal data in the serving tiers.
+\item
+  Audit logs must be structured, carry a request ID, and be tested automatically to make sure no personal data leaks.
+\end{itemize}
+
+\subsection{4.11 Lesson 11: Fault Tolerance}\label{lesson-11-fault-tolerance}
+
+\subsubsection{Problem Description}\label{problem-description-10}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Context and background.} The cluster runs on 2--3 laptops. A machine losing Wi-Fi, going to sleep, or a Spark driver being OOMKilled are realistic events.
+\item
+  \textbf{Challenges encountered.}
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    \emph{Single-component failure:} the system must keep running, losing and double-counting nothing, when one broker, one DataNode, one Cassandra node or one streaming driver dies.
+  \item
+    \emph{The CAP trade-off:} when 2 of 3 Cassandra nodes are unreachable, the system must decide which queries favour availability (\texttt{ONE}) and which favour consistency (\texttt{QUORUM}).
+  \item
+    \emph{Backup and disaster recovery:} replication protects against hardware failure but \textbf{not} against human error (\texttt{DROP\ TABLE}, deleting the gold directory, corrupted metadata).
+  \end{enumerate}
+\item
+  \textbf{System impact.} Without checkpoints and idempotent sinks, events are lost or duplicated after a crash; without backups, a mistake means hours of rebuilding from scratch.
+\end{itemize}
+
+\subsubsection{Approaches Tried}\label{approaches-tried-10}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Approach 1: replication (RF=3) only.} Survives one node loss, but an accidental delete is replicated to all 3 copies immediately, and it does not prevent cascading failures in serving.
+\item
+  \textbf{Approach 2: copy all data to a second cluster (active-active).} RPO and RTO near zero, but far beyond the group's hardware budget.
+\item
+  \textbf{Approach 3 (chosen): layered fault tolerance (RF=3, checkpoints, idempotent sinks, anti-affinity, circuit breaker) plus lightweight daily backups and an immutable bronze tier.} \emph{Trade-off:} HDFS and Cassandra snapshots cost almost no extra space and do not block writes; if the whole cluster is lost, RTO is longer than active-active, but the cost is close to zero.
+\end{itemize}
+
+\subsubsection{Final Solution}\label{final-solution-10}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Table 4.12. Fault-tolerance mechanisms by component}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Component
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Mechanism
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Behaviour on failure
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Component
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Mechanism
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Behaviour on failure
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Kafka & RF=3, \texttt{min.\allowbreak{}insync.\allowbreak{}replicas=\allowbreak{}2}, \texttt{acks=\allowbreak{}all}, idempotent producer, anti-affinity & One broker lost: a new leader is elected from the ISR; no committed record lost \\
+HDFS & RF=3, 3 s heartbeats, automatic block re-replication & One DataNode lost: detected after about 90 s; no missing blocks; reads continue \\
+Cassandra & RF=3, hinted handoff, \texttt{nodetool\ repair}, \texttt{LOCAL\_QUORUM} or \texttt{ONE} & One node lost: QUORUM reads and writes continue. Two nodes lost: \texttt{ONE} still works, \texttt{QUORUM} returns \texttt{Unavailable} \\
+Spark batch & Lineage recomputes lost partitions; Airflow retries twice & A task or executor dies: the failed part is rerun \\
+Spark streaming & Offsets and state checkpointed on HDFS, idempotent sinks, \texttt{restart\allowbreak{}Policy:\ Always} & Driver killed: the new driver resumes from the right offset, 0 lost, 0 duplicated \\
+API & 2--6 replicas, circuit breaker & Backend failure: the breaker opens and trending products are served from Redis \\
+\end{longtable}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Automated backups} (\texttt{infra/\allowbreak{}k8s/\allowbreak{}jobs/\allowbreak{}backup-cronjob.\allowbreak{}yaml}), a CronJob at 03:00 UTC daily with a least-privilege service account, failing loudly if any step fails:
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    \texttt{pg\_dump} of the \texttt{shoppulse} and \texttt{metastore} databases to a dedicated volume, keeping the last 7 copies.
+  \item
+    HDFS snapshots of \texttt{/\allowbreak{}shoppulse/\allowbreak{}lake/\allowbreak{}gold} and \texttt{/\allowbreak{}shoppulse/\allowbreak{}models} (metadata only, near instant).
+  \item
+    \texttt{nodetool\ snapshot} on all 3 Cassandra nodes (hard links to SSTables, no write blocking).
+  \end{enumerate}
+\item
+  \textbf{Disaster recovery plan:}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Metadata:} RPO 24 hours; RTO about 5 minutes (\texttt{pg\_restore}, then recreate the Trino tables).
+  \item
+    \emph{Data lake:} RPO zero for data already in bronze or Kafka. Gold is restored from an HDFS snapshot within minutes, or rebuilt by rerunning the DAG from bronze (about 15--30 minutes).
+  \item
+    \emph{Serving:} every Cassandra and Redis table is derived data and can be fully rebuilt from batch or a Kafka replay.
+  \end{itemize}
+\end{itemize}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Table 4.13. Fault-tolerance verification}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Scenario
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Tool
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Result
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Scenario
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Tool
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Result
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Exactly-once locally (3 runs, 5\% duplicates, 3 output modes) & \texttt{test\_streaming\_exactly\_once.\allowbreak{}py} & \textbf{PASS}: 0 lost, 0 duplicated \\
+Circuit breaking and graceful degradation when Cassandra fails & \texttt{test\_api.\allowbreak{}py} & \textbf{PASS} \\
+Stop one Kafka broker while writing & \texttt{kill\_kafka\_broker.\allowbreak{}sh} & \textbf{{[}To be measured: recovery time, records lost{]}} \\
+Kill the \texttt{kpi\_minute} driver & \texttt{kill\_streaming\_driver.\allowbreak{}sh} & \textbf{{[}To be measured: recovery time, reconciliation result{]}} \\
+Stop one DataNode & \texttt{kill\_datanode.\allowbreak{}sh} & \textbf{{[}To be measured: detection time, missing blocks{]}} \\
+Stop 2 of 3 Cassandra nodes & \texttt{cassandra\_cap.\allowbreak{}sh} & \textbf{{[}To be measured: ONE vs QUORUM{]}} \\
+\end{longtable}
+
+\subsubsection{Key Takeaways}\label{key-takeaways-10}
+
+\begin{itemize}
+\tightlist
+\item
+  Exactly-once is a property of the \textbf{whole chain}: a replayable source, a reliable checkpoint and an idempotent sink. Without any one of them, the system is only at-least-once.
+\item
+  \textbf{Replication is not backup.} Replication protects against hardware failure; snapshots and \texttt{pg\_dump} protect against human error.
+\item
+  An immutable bronze tier plus 7 days of Kafka retention is the strongest safety net of a Lambda system: every serving table can be rebuilt from scratch.
+\end{itemize}
+

@@ -1,0 +1,41 @@
+# Câu hỏi phản biện thường gặp và gợi ý trả lời
+
+> Phân biệt cơ chế thiết kế với nội dung đã nghiệm thu. Không trình bày bất kỳ thử nghiệm k3s nào là đã chạy khi chưa có log và số đo.
+
+Mỗi thành viên phải trả lời được **tất cả** câu hỏi dưới đây, không chỉ phần của mình.
+
+**1. Vì sao Lambda mà không phải Kappa?**
+ALS, KMeans, đồ thị và time series bản chất là batch trên toàn lịch sử. Batch layer còn sửa sai cho speed layer: sự kiện trễ hơn watermark bị speed loại nhưng batch vẫn tính. Kafka giữ 7 ngày nên vẫn phát lại được kiểu Kappa khi cần. Xem ADR-0001.
+
+**2. Exactly-once của nhóm dựa vào đâu? Bỏ một thành phần thì sao?**
+Ba điều kiện: nguồn phát lại được (offset Kafka), checkpoint (offset + state, ghi WAL trên HDFS **trước** khi xử lý), sink idempotent (file sink có log, Cassandra upsert theo khoá, Redis ghi đè). Nếu sink không idempotent, ví dụ INSERT tự tăng id, thì một batch chạy lại sau sự cố sẽ ghi hai lần — chỉ còn at-least-once. Bằng chứng hiện tại: test tích hợp local. Chaos kill driver trên cụm là kế hoạch, chưa có kết quả.
+
+**3. Watermark 10 phút nghĩa là gì? Sự kiện trễ 11 phút thì sao?**
+Watermark = thời gian sự kiện lớn nhất đã thấy − 10 phút. Cửa sổ có thời điểm kết thúc < watermark sẽ bị chốt và state bị xoá. Sự kiện trễ 11 phút thuộc cửa sổ đã chốt nên bị loại (đếm bằng metric `rows_dropped_by_watermark`) nhưng vẫn nằm trong bronze, và batch layer đêm đó tính lại đúng.
+
+**4. Cassandra là AP hay CP?**
+Tuỳ từng truy vấn. RF=3: ghi và đọc QUORUM (2+2 > 3) → luôn đọc thấy bản mới, nhưng bất khả dụng khi mất 2 node (CP). Đọc ONE → vẫn phục vụ khi chỉ còn 1 node nhưng có thể đọc bản cũ (AP). Nhóm có kịch bản kiểm thử ONE và QUORUM chưa xác nhận trên cụm (`tests/chaos/cassandra_cap.sh`).
+
+**5. Vì sao key Kafka là `user_id`?**
+Thứ tự chỉ được đảm bảo trong một partition. Cùng user thì cùng partition nên các sự kiện của một phiên đến đúng thứ tự. Đánh đổi: user hoạt động nhiều có thể làm partition lệch tải, và 6 partition giới hạn song song ở 6 task.
+
+**6. Parquet cho lake nhưng Avro cho Kafka?**
+Kafka truyền từng bản ghi nên cần định dạng dòng, gọn, có schema tiến hoá được (Avro). Phân tích đọc vài cột trên hàng triệu dòng nên cần định dạng cột có nén và min/max để bỏ qua dữ liệu (Parquet). Số đo: Parquet bằng 25% dung lượng CSV, quét nhanh hơn 3,1×.
+
+**7. Broadcast join khi nào có hại?**
+Khi bảng "nhỏ" không còn nhỏ: driver phải gom rồi gửi bản sao tới mọi executor → tràn bộ nhớ driver/executor và nghẽn mạng. Spark tự broadcast khi bảng < `autoBroadcastJoinThreshold` (mặc định 10 MB). Nhóm chỉ broadcast bảng chiều (sản phẩm, khuyến mãi); join sự kiện × user_features thì dùng bucketing.
+
+**8. Bucketing khác partitioning thế nào?**
+Partitioning chia thư mục theo giá trị cột có ít giá trị phân biệt (ngày) → bỏ qua thư mục (pruning). Bucketing băm cột có nhiều giá trị phân biệt (user_key) vào số file cố định → hai bảng cùng bucket join không cần shuffle (plan giảm từ 3 xuống 1 Exchange).
+
+**9. MapReduce chậm hơn Spark vì sao? Sao số local lại ngược?**
+MapReduce ghi kết quả trung gian xuống đĩa sau mỗi job, còn Spark giữ trong RAM và tối ưu cả DAG; khác biệt càng lớn với thuật toán lặp (PageRank). Local, dữ liệu nhỏ nên pipe Unix nhanh hơn vì Spark mất vài giây khởi động JVM. Kết quả thật phải đo trên cụm với dữ liệu lớn — đó cũng là một bài học.
+
+**10. Làm sao biết mô hình gợi ý tốt?**
+Chia theo thời gian (không chia ngẫu nhiên, để tránh dùng tương lai), đo NDCG@10/Precision@10 và so với baseline "phổ biến nhất" trên cùng tập user. Lần đầu ALS thua baseline, và nhóm tìm ra nguyên nhân là dữ liệu mẫu không có tín hiệu cá nhân hoá (lesson 08).
+
+**11. `user_id` được bảo vệ thế nào?**
+Từ silver trở đi chỉ còn `user_key = SHA-256(salt‖user_id)`. Salt nằm trong Secret, bronze/raw chỉ Spark đọc được (HDFS ACL). Kafka dùng SCRAM + ACL; Cassandra có role chỉ đọc cho dashboard; NetworkPolicy chặn truy cập từ namespace lạ.
+
+**12. NameNode chết thì sao?**
+HDFS không đọc/ghi được, đây là điểm chết đơn lẻ. Bản triển khai của nhóm có 1 NameNode vì giới hạn RAM. Giải pháp chuẩn là HA với 2 NameNode active/standby và Quorum Journal Nodes (slide 3.3), có nêu trong báo cáo. Metadata (fsimage + edit log) nằm trên PVC nên pod khởi động lại không mất dữ liệu.

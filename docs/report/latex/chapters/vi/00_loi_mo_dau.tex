@@ -1,0 +1,13 @@
+\section*{Lời mở đầu}\label{lux1eddi-mux1edf-ux111ux1ea7u}
+\addcontentsline{toc}{section}{Lời mở đầu}
+
+Báo cáo này trình bày \textbf{ShopPulse}, hệ thống dữ liệu lớn do nhóm xây dựng cho bài tập lớn học phần \emph{Lưu trữ và xử lý dữ liệu lớn}. ShopPulse nhận luồng sự kiện xem sản phẩm, thêm vào giỏ và mua hàng của một sàn thương mại điện tử (bộ dữ liệu thật REES46, 285 triệu sự kiện). Từ luồng này, hệ thống tính chỉ số kinh doanh theo từng phút, phát hiện phiên bỏ giỏ và hành vi giống bot, chấm điểm khả năng mua của phiên đang mở, và gợi ý sản phẩm cho từng khách hàng.
+
+Hệ thống theo \textbf{kiến trúc Lambda}. Speed layer dùng Spark Structured Streaming đọc từ Kafka. Batch layer dùng Spark và Airflow trên HDFS, kèm Spark MLlib và GraphFrames. Serving layer gồm Cassandra, Redis, Trino, Superset, Grafana và một API FastAPI. Toàn bộ chạy trên cụm \textbf{Kubernetes (k3s)} nhiều node. Một job đối soát so sánh kết quả của speed layer với batch layer bằng số liệu, để kiểm chứng hai lớp cho cùng một đáp án.
+
+Bố cục báo cáo theo đúng hướng dẫn của giảng viên, gồm bốn phần: (1) định nghĩa bài toán, (2) kiến trúc và thiết kế, (3) chi tiết hiện thực, (4) bài học kinh nghiệm với 11 chủ đề. Mỗi bài học trình bày theo khuôn \emph{Mô tả vấn đề, Cách tiếp cận đã thử, Giải pháp cuối cùng, Điểm rút ra}.
+
+\textbf{Về số liệu.} Số liệu ghi ``local'' được đo trên một máy với dữ liệu mẫu 300 nghìn sự kiện, sinh theo đúng lược đồ REES46 (\texttt{make\ local-pipeline}). Riêng thí nghiệm bố cục lưu trữ ở mục 3.9 và Bài học 4 đo trên một ngày dữ liệu REES46 thật (6,4 triệu dòng). Các ô ghi \textbf{{[}Cần đo trên cụm{]}} là số đo phải lấy khi chạy trên cụm k3s với toàn bộ dữ liệu; nhóm điền trước khi nộp bản cuối.
+
+Chúng em xin cảm ơn thầy Trần Việt Trung đã hướng dẫn trong suốt học phần.
+

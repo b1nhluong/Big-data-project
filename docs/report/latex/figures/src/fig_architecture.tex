@@ -1,0 +1,83 @@
+% Hình 2.1 — Kiến trúc tổng thể (Lambda, đọc từ trái sang phải).
+\documentclass[border=4pt]{standalone}
+\input{figstyle}
+\begin{document}
+\begin{tikzpicture}
+
+% ---------- tiêu đề cột ----------
+\node[head] at (1.1,10.15)  {\tr{Nguồn dữ liệu}{Data sources}};
+\node[head] at (3.75,10.15) {\tr{Thu nhận}{Ingestion}};
+\node[head] at (8.0,10.15)  {\tr{Xử lý}{Processing}};
+\node[head] at (12.6,10.15) {\tr{Phục vụ}{Serving}};
+\node[head] at (15.5,10.15) {\tr{Sử dụng}{Consumers}};
+
+% ---------- nền các lớp ----------
+\begin{scope}[on background layer]
+  \draw[band=black!45, dashed, fill=black!1.5] (2.6,0.05) rectangle (14.1,9.75);
+  \draw[band=batB, fill=batF] (5.0,6.05) rectangle (11.05,9.5);
+  \draw[band=spdB, fill=spdF] (5.0,0.3)  rectangle (11.05,4.6);
+  \draw[band=srvB, fill=srvF] (11.3,0.3) rectangle (13.9,9.5);
+\end{scope}
+\node[bandlabel=batB] at (5.28,7.75) {Batch layer};
+\node[bandlabel=spdB] at (5.28,2.45) {Speed layer};
+\node[note, anchor=north east] at (14.1,0.0) {\tr{Mọi thành phần trong khung nét đứt chạy trên cụm Kubernetes (k3s)}{Everything inside the dashed frame runs on the Kubernetes (k3s) cluster}};
+
+% ---------- nguồn ----------
+\node[box=srcB, fill=srcF, minimum width=2.0cm] (pg)  at (1.1,9.0) {\textbf{PostgreSQL}\\\tr{lịch khuyến mãi}{promotions}};
+\node[box=srcB, fill=srcF, minimum width=2.0cm] (csv) at (1.1,7.5) {\textbf{CSV REES46}\\\tr{285 triệu sự kiện}{285M events}};
+\node[box=srcB, fill=srcF, minimum width=2.0cm] (rep) at (1.1,2.45) {\textbf{Replayer}\\\tr{phát lại}{replay}\\\tr{+ bơm lỗi}{+ fault injection}};
+
+% ---------- Kafka ----------
+\node[box=kafB, fill=kafF, minimum width=1.8cm] (kafka) at (3.75,2.45) {\textbf{Kafka}\\3 broker\\6 partition\\RF=3};
+
+% ---------- batch layer ----------
+\node[box=batB, minimum width=1.8cm, minimum height=1.35cm] (hdfs) at (6.7,7.5) {\textbf{HDFS}\\RF=3\\data lake\\3 \tr{tầng}{tiers}};
+\node[box=batB, minimum width=2.4cm, minimum height=2.0cm] (spark) at (9.6,7.5)
+  {\textbf{Spark batch}\\Airflow, \tr{hằng đêm}{nightly}\\silver · gold\\MLlib · GraphFrames\\\tr{đối soát}{reconciliation}};
+
+% ---------- speed layer ----------
+\foreach \n/\y/\t in {bsink/3.75/{\texttt{bronze\_sink} · append},
+                      kpi/3.15/{\texttt{kpi\_minute} · 1′, watermark 10′},
+                      trend/2.55/{\texttt{trending} · sliding 10′ / 1′},
+                      sess/1.95/{\texttt{sessions} · stateful, timeout 30′, ML},
+                      cat/1.35/{\texttt{category\_summary} · complete}}
+  \node[pod=spdB, text width=4.5cm, align=center, anchor=center] (\n) at (8.3,\y) {\t};
+\node[font=\scriptsize\itshape, text=spdB!80!black] (sstitle) at (8.3,0.8) {Spark Structured Streaming · 5 job};
+\begin{scope}[on background layer]
+  \node[draw=spdB, fill=white, fill opacity=0.6, rounded corners=3pt, line width=0.5pt,
+        fit=(bsink)(cat)(sstitle), inner sep=4pt] (ss) {};
+\end{scope}
+
+% ---------- serving ----------
+\node[box=srvB, minimum width=2.3cm] (trino) at (12.6,7.9) {\textbf{Trino}\\+ Hive Metastore\\view Lambda};
+\node[box=srvB, minimum width=2.3cm] (cass)  at (12.6,4.9) {\textbf{Cassandra}\\3 node · RF=3};
+\node[box=srvB, minimum width=2.3cm] (redis) at (12.6,3.2) {\textbf{Redis}\\top-K trending};
+\node[box=srvB, minimum width=2.3cm] (alert) at (12.6,1.5) {\textbf{Kafka}\\topic alerts};
+
+% ---------- ứng dụng ----------
+\node[box=appB, fill=appF, minimum width=2.2cm] (superset) at (15.5,7.9) {\textbf{Superset}\\\tr{dashboard kinh doanh}{BI dashboards}};
+\node[box=appB, fill=appF, minimum width=2.2cm, dashed] (graf) at (15.5,6.15) {\textbf{Grafana}\\Prometheus · Loki\\\tr{giám sát vận hành}{operations}};
+\node[box=appB, fill=appF, minimum width=2.2cm, minimum height=1.55cm] (api) at (15.5,4.0) {\textbf{FastAPI}\\\tr{API gợi ý}{recommender API}};
+\node[box=appB, fill=appF, minimum width=2.2cm] (crm) at (15.5,1.5) {\textbf{CRM}\\marketing};
+
+% ---------- luồng ----------
+\draw[arr] (pg.east) -- (9.6,9.0) -- (spark.north);
+\draw[arr] (csv.east) -- (hdfs.west);
+\draw[darr] (hdfs.east) -- (spark.west);
+\draw[arr] (rep.east) -- (kafka.west);
+\draw[arr] (kafka.east) -- (kafka.east -| ss.west);
+\draw[arr] (bsink.north -| hdfs.south) -- (hdfs.south);
+
+\draw[arr] (spark.east |- trino.west) -- (trino.west);
+\draw[arr] ([yshift=-0.75cm]spark.east) -- ([yshift=-0.75cm]spark.east -| cass.north) -- (cass.north);
+\draw[arr] (ss.north -| 10.35,0) -- (10.35,4.9) -- (cass.west);
+\draw[arr] (ss.east |- redis.west) -- (redis.west);
+\draw[arr] (ss.east |- alert.west) -- (alert.west);
+
+\draw[arr] (trino.east) -- (superset.west);
+\draw[arr] ([yshift=-0.3cm]cass.east) -- ([yshift=-0.3cm]cass.east -| api.west);
+\draw[arr] ([yshift=0.2cm]redis.east) -- ([yshift=0.2cm]redis.east -| api.west);
+\draw[arr] (alert.east) -- (crm.west);
+
+\end{tikzpicture}
+\end{document}

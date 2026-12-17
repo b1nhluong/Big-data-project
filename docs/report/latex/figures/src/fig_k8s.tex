@@ -1,0 +1,70 @@
+% Hình 3.1 — Bố trí triển khai trên cụm k3s: namespace và các pod chính.
+\documentclass[border=4pt]{standalone}
+\input{figstyle}
+\begin{document}
+\begin{tikzpicture}[
+  ns/.style={draw=#1, fill=#1!8, line width=0.7pt, rounded corners=4pt},
+  nstitle/.style={anchor=north east, font=\footnotesize\bfseries, text=#1!80!black},
+  p/.style={pod=#1, minimum width=2.45cm},
+]
+% ---------- khung cụm ----------
+\draw[draw=black!50, dashed, line width=0.7pt, rounded corners=6pt, fill=black!1.5] (0,0) rectangle (15.8,8.45);
+\node[anchor=north west, note] at (0,-0.08)
+  {\tr{Cụm k3s: 2–3 laptop nối qua Tailscale (WireGuard). Dịch vụ ×3 đặt mỗi bản trên một máy (anti-affinity).}%
+      {k3s cluster: 2–3 laptops joined over Tailscale (WireGuard). Services ×3 keep one replica per machine (anti-affinity).}};
+
+% ---------- người dùng ----------
+\node[ellipse, draw=srcB, fill=srcF, line width=0.6pt, inner sep=2pt] (user) at (2.1,9.35)
+  {\tr{Người dùng, ứng dụng}{Users, applications}};
+
+% ---------- serving ----------
+\draw[ns=srvB] (0.6,6.35) rectangle (7.6,8.0);
+\node[nstitle=srvB] at (7.55,7.98) {serving};
+\node[p=srvB] (api)  at (2.1,6.95) {FastAPI ×2–6 (HPA)};
+\node[p=srvB] (sup)  at (5.0,6.95) {Superset};
+
+\node[note, align=left, anchor=west] at (8.0,7.2)
+  {NetworkPolicy: \tr{chặn mặc định}{default-deny} ingress\\\tr{vào}{into} \texttt{kafka}, \texttt{storage}\\ResourceQuota: \texttt{compute}\\\tr{Mật khẩu trong}{Passwords in} Secret};
+
+% ---------- compute ----------
+\draw[ns=batB] (0.6,3.5) rectangle (11.6,5.85);
+\node[nstitle=batB] at (11.55,5.83) {compute};
+\node[p=batB] at (2.1,5.0)  {Spark Operator};
+\node[p=batB] (trino) at (5.0,5.0) {Trino};
+\node[p=batB] at (7.6,5.0)  {Hive Metastore};
+\node[p=batB] at (10.2,5.0) {Airflow};
+\node[p=spdB, minimum width=5.1cm] at (3.35,4.05) {\tr{5 job streaming}{5 streaming jobs} (SparkApplication)};
+\node[p=batB, minimum width=5.1cm] at (8.95,4.05) {\tr{Job batch hằng đêm (do Airflow tạo)}{Nightly batch jobs (created by Airflow)}};
+
+% ---------- storage ----------
+\draw[ns=kafB!60!srcB] (0.6,0.4) rectangle (6.4,2.95);
+\node[nstitle=kafB!60!srcB] at (6.35,2.93) {storage};
+\node[p=srcB] at (2.0,2.15) {HDFS NameNode};
+\node[p=srcB] at (4.95,2.15) {DataNode ×3};
+\node[p=srcB] at (2.0,1.45) {Cassandra ×3};
+\node[p=srcB] at (4.95,1.45) {Redis};
+\node[p=srcB] at (2.0,0.8)  {PostgreSQL};
+\node[p=srcB] at (4.95,0.8) {CronJob \tr{sao lưu}{backup}};
+
+% ---------- kafka ----------
+\draw[ns=kafB] (6.8,0.4) rectangle (11.6,2.95);
+\node[nstitle=kafB] at (11.55,2.93) {kafka};
+\node[p=kafB, minimum width=3.6cm] at (9.2,2.15) {Strimzi operator};
+\node[p=kafB, minimum width=3.6cm] at (9.2,1.45) {Broker ×3 (KRaft)};
+\node[note] at (9.2,0.8) {SCRAM-SHA-512 + ACL};
+
+% ---------- monitoring ----------
+\draw[ns=appB] (12.0,0.4) rectangle (15.4,8.0);
+\node[nstitle=appB] at (15.35,7.98) {monitoring};
+\foreach \t [count=\i] in {Prometheus, Grafana, Loki, {Promtail (DaemonSet)}, Kafka exporter}
+  \node[p=appB, minimum width=2.9cm] at (13.7,7.85-0.8*\i) {\t};
+\node[note] at (13.7,2.2) {\tr{thu metric và log}{scrapes metrics and logs}\\\tr{từ mọi namespace}{from every namespace}};
+
+% ---------- luồng ----------
+\draw[arr] (user.south -| api.north) -- (api.north);
+\draw[arr] (sup.south) -- (trino.north);
+\draw[arr] (0.6,6.75) -- (0.3,6.75) -- (0.3,1.7) -- (0.6,1.7);
+\draw[arr] (3.5,3.5) -- (3.5,2.95);
+\draw[arr] (9.2,3.5) -- (9.2,2.95);
+\end{tikzpicture}
+\end{document}

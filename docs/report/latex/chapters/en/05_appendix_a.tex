@@ -1,0 +1,42 @@
+\section*{Appendix A. Task Allocation}\label{appendix-a.-task-allocation}
+\addcontentsline{toc}{section}{Appendix A. Task Allocation}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\caption{Table A.1. Task allocation (fill in names)}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Member
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Role
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Main contributions
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Lessons
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Member
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Role
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Main contributions
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Lessons
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+{[}Member 1{]} & Platform and ingestion & k3s cluster, Kafka, PostgreSQL, Hive Metastore, Trino, Airflow, Superset (deployment), replayer and fault injection, MapReduce, security, CI & 1, 5, 10 \\
+{[}Member 2{]} & Batch layer & Shared library, silver and gold, UDF/UDAF, Spark tuning, Airflow DAG, reconciliation, compaction, scaling & 2, 4, 6 \\
+{[}Member 3{]} & Speed layer & Spark image and Spark Operator, Structured Streaming jobs, idempotent sinks, sessionisation, real-time scoring & 3, 11 \\
+{[}Member 4{]} & ML and analytics & HDFS, EDA, MLlib, GraphFrames, time series, statistics, Superset dashboards & 8 \\
+{[}Member 5{]} & Serving, monitoring, testing & Cassandra, Redis, Lambda views on Trino, API, Prometheus/Grafana/Loki, test framework, chaos & 7, 9 \\
+\end{longtable}
+

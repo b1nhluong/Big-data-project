@@ -1,0 +1,25 @@
+\section*{Preface}\label{preface}
+\addcontentsline{toc}{section}{Preface}
+
+This report presents \textbf{ShopPulse}, the big data system our group built for the capstone project of \emph{Big Data Storage and Processing}. ShopPulse ingests the stream of product views, add-to-cart actions and purchases of an e-commerce marketplace (the real REES46 dataset, 285 million events). From that stream it computes business metrics every minute, detects abandoned carts and bot-like behaviour, scores the purchase likelihood of open sessions, and recommends products to each customer.
+
+The system follows a \textbf{Lambda architecture}:
+
+\begin{itemize}
+\tightlist
+\item
+  The speed layer uses Spark Structured Streaming reading from Kafka.
+\item
+  The batch layer uses Spark and Airflow on HDFS, together with Spark MLlib and GraphFrames.
+\item
+  The serving layer consists of Cassandra, Redis, Trino, Superset, Grafana and a FastAPI service.
+\end{itemize}
+
+Everything runs on a multi-node \textbf{Kubernetes (k3s)} cluster. A reconciliation job compares the output of the speed layer with that of the batch layer, so the claim that both layers give the same answer is checked with numbers.
+
+The report follows the instructor's guideline and has four parts: (1) problem definition, (2) architecture and design, (3) implementation details, and (4) lessons learned across 11 topics. Each lesson uses the template \emph{Problem Description, Approaches Tried, Final Solution, Key Takeaways}.
+
+\textbf{About the numbers.} Figures marked ``local'' were measured on one machine with a 300,000-event sample generated with the REES46 schema (\texttt{make\ local-pipeline}). The storage-layout experiment in Section 3.9 and Lesson 4 was measured on one full day of real REES46 data (6.4 million rows). Cells marked \textbf{{[}To be measured on the cluster{]}} require a run on the k3s cluster with the full dataset; the group fills them in before the final submission.
+
+We thank Dr.~Tran Viet Trung for his guidance throughout the course.
+

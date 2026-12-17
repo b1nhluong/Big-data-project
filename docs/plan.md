@@ -1,8 +1,6 @@
 # Kế hoạch 12 tuần (28/09 – 20/12/2026) — nhóm 5 người
 
-Mỗi tuần kết thúc bằng một tag release trên GitHub và một báo cáo tuần trong `docs/weekly/week-NN.md`.
-File báo cáo tuần đã có sẵn danh sách việc, file và commit gợi ý của từng người; nhóm điền phần kết quả thực tế trước khi gắn tag.
-Bản đầy đủ có sơ đồ: [docs/ke-hoach/](ke-hoach/) (PDF) và tài liệu online của nhóm.
+Kế hoạch dự kiến kết thúc mỗi tuần bằng báo cáo và một mốc release. Dùng [sơ đồ kế hoạch](ke-hoach/) và [runbook](runbook.md) để xem tài liệu hiện còn trong bản nộp.
 
 ## Vai trò
 
@@ -62,7 +60,7 @@ Ngoài khối lượng trên, mỗi người dành khoảng 1 giờ/tuần để
 
 ## Quy trình mỗi tuần
 
-1. **Thứ Hai**: họp 30 phút, tạo Milestone `Week NN`; mỗi dòng việc trong `docs/weekly/week-NN.md` thành một Issue có người nhận.
+1. **Thứ Hai**: họp 30 phút, tạo Milestone `Week NN`; chuyển từng đầu việc của tuần thành một Issue có người nhận.
 2. **Trong tuần**: mỗi Issue làm trên một nhánh `feat/<tv>-<việc>`. Commit theo Conventional Commits, commit nhỏ và nhiều lần, mở PR theo mẫu, cần một người review theo bảng trên và CI phải xanh.
 3. **Thứ Năm**: kiểm tra nhanh tiến độ. Việc nào trễ thì ghi lý do vào báo cáo tuần và chuyển sang tuần sau.
 4. **Chủ nhật**: scrum master của tuần điền báo cáo tuần, merge vào `main`, gắn tag và tạo GitHub Release kèm ảnh chụp hoặc video.

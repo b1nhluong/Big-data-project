@@ -1,0 +1,35 @@
+% Kiểu dùng chung cho mọi hình TikZ. Mỗi hình biên dịch hai lần: \def\figlang{vi} hoặc {en}.
+\usepackage{fontspec}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{TeX Gyre Termes}}
+\IfFontExistsTF{Courier New}{\setmonofont[Scale=0.95]{Courier New}}{\setmonofont{TeX Gyre Cursor}}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,arrows.meta,calc,backgrounds,shapes.misc,shapes.geometric}
+\providecommand\figlang{vi}
+\def\langen{en}
+\newcommand\tr[2]{\ifx\figlang\langen #2\else #1\fi}
+
+% Bảng màu: viền đậm + nền nhạt cho từng lớp
+\definecolor{srcB}{HTML}{7F7F7F}   \definecolor{srcF}{HTML}{F2F2F2}
+\definecolor{kafB}{HTML}{C07A1E}   \definecolor{kafF}{HTML}{FDF1E1}
+\definecolor{batB}{HTML}{3F6FA8}   \definecolor{batF}{HTML}{E6EEF8}
+\definecolor{spdB}{HTML}{C0782A}   \definecolor{spdF}{HTML}{FBEEDF}
+\definecolor{srvB}{HTML}{3E8A55}   \definecolor{srvF}{HTML}{E5F2E8}
+\definecolor{appB}{HTML}{6B5B95}   \definecolor{appF}{HTML}{EEEBF5}
+\definecolor{errB}{HTML}{B5473F}   \definecolor{errF}{HTML}{FBE7E5}
+\definecolor{lineC}{HTML}{4D4D4D}
+
+\tikzset{
+  every node/.style={font=\footnotesize},
+  box/.style={draw=#1, fill=white, line width=0.7pt, rounded corners=2.5pt,
+              align=center, inner sep=3pt, minimum height=0.8cm},
+  pod/.style={draw=#1, fill=white, line width=0.6pt, rounded corners=2pt,
+              align=center, inner xsep=3pt, inner ysep=1.5pt, minimum height=0.5cm},
+  band/.style={draw=#1, line width=0.6pt, rounded corners=4pt},
+  arr/.style={-{Stealth[length=2.2mm,width=1.6mm]}, line width=0.75pt, draw=lineC},
+  darr/.style={{Stealth[length=2.2mm,width=1.6mm]}-{Stealth[length=2.2mm,width=1.6mm]}, line width=0.75pt, draw=lineC},
+  head/.style={font=\footnotesize\bfseries, text=black!75},
+  bandlabel/.style={font=\footnotesize\bfseries, rotate=90, text=#1},
+  note/.style={font=\scriptsize\itshape, text=black!70, align=center},
+  num/.style={circle, draw=lineC, fill=white, line width=0.6pt, inner sep=0.6pt,
+               minimum size=3.6mm, font=\scriptsize\bfseries},
+}

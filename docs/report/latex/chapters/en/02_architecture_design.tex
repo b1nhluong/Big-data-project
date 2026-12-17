@@ -1,0 +1,317 @@
+\section{2. Architecture and Design}\label{architecture-and-design}
+
+\subsection{2.1 Overall architecture: Lambda on Kubernetes}\label{overall-architecture-lambda-on-kubernetes}
+
+\begin{figure}
+\centering
+\includegraphics[width=1\linewidth,height=\textheight,keepaspectratio,alt={Figure 2.1. Overall architecture of ShopPulse}]{fig_architecture_en.pdf}
+\caption{Figure 2.1. Overall architecture of ShopPulse}
+\end{figure}
+
+The group chose \textbf{Lambda} over Kappa for three reasons:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  ALS, KMeans, graph analysis and time series are batch problems by nature; they need the full history.
+\item
+  The batch layer can correct any error of the speed layer by recomputing from immutable raw data.
+\item
+  The value of the batch layer can be \textbf{measured} with the reconciliation job.
+\end{enumerate}
+
+Kappa is simpler because it has a single processing path. However, recomputation means replaying all 285 million events from Kafka. That requires very long Kafka retention, and the ML models would still need batch jobs. ShopPulse keeps 7 days in Kafka, which is enough for a Kappa-style replay when the speed layer needs to recover.
+
+Four design principles apply throughout:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Immutable bronze.} Raw data is never modified, so any logic error can be fixed by re-running the batch from bronze. This is the core advantage of Lambda.
+\item
+  \textbf{One definition, two layers.} The data-quality rules (\texttt{shoppulse/\allowbreak{}quality.\allowbreak{}py}), the event identifier \texttt{event\_id} (\texttt{shoppulse/\allowbreak{}schemas.\allowbreak{}py}) and the ML features (\texttt{ml/\allowbreak{}features.\allowbreak{}py}) are shared by batch and stream, so both layers produce the same results.
+\item
+  \textbf{Idempotent writes everywhere.} Writing the same data twice does not change the result. Bronze uses a file sink with a commit log, Cassandra upserts by primary key, Redis overwrites atomically, and silver and gold overwrite by partition.
+\item
+  \textbf{Profile-based configuration.} The same code runs in two profiles: \texttt{local} (files and Parquet) and \texttt{k8s} (Kafka, HDFS, Cassandra), configured in \texttt{conf/\allowbreak{}shoppulse.\allowbreak{}yaml}.
+\end{enumerate}
+
+\subsection{2.2 Components and their roles}\label{components-and-their-roles}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Table 2.1. Components of ShopPulse}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Component
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Technology
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Role in the system
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Component
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Technology
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Role in the system
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Message queue & Apache Kafka 4.0 (KRaft) via Strimzi, 3 brokers & Buffers and decouples sources from processing; allows a 7-day replay \\
+Distributed storage & HDFS 3.4 (1 NameNode, 3 DataNodes), Parquet & Three-tier data lake: bronze, silver, gold \\
+Batch processing & Apache Spark 3.5.7 (PySpark) via Spark Operator & Cleaning, aggregation, tuning, reconciliation, ML \\
+Stream processing & Spark Structured Streaming & Per-minute KPIs, trending, sessionisation, scoring \\
+NoSQL & Cassandra 4.1 (3 nodes, RF=3), Redis 7 & Real-time serving tables; top-K trending products \\
+Relational source & PostgreSQL 16 & Promotion calendar; Hive Metastore metadata \\
+SQL engine & Trino (Presto) + Hive Metastore & Federated queries over HDFS and Cassandra; Lambda views \\
+Orchestration & Apache Airflow 2.10 (KubernetesExecutor) & Nightly batch DAG \\
+Visualisation and API & Superset, Grafana, FastAPI & Business dashboards, operations dashboards, recommendation API \\
+Monitoring & Prometheus, Grafana, Loki, Promtail, Kafka exporter & Metrics, alerts, centralised logs \\
+Infrastructure & Multi-node k3s, Helm & Resource allocation and management of every service \\
+\end{longtable}
+
+Compared with the Hadoop ecosystem in the lectures, the group used equivalent replacements:
+
+\begin{itemize}
+\tightlist
+\item
+  Kubernetes replaces YARN, allocating resources to Spark and to every other service.
+\item
+  Airflow replaces Oozie for orchestration.
+\item
+  Parallel Spark JDBC reads replace Sqoop for loading relational data.
+\end{itemize}
+
+Two MapReduce jobs (Hadoop Streaming) were kept for a direct comparison with Spark.
+
+\subsection{2.3 Data flow and component interaction}\label{data-flow-and-component-interaction}
+
+\subsubsection{The journey of one event}\label{the-journey-of-one-event}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Production.} The replayer reads REES46, computes a deterministic \texttt{event\_id} and sends the event to the topic \texttt{shoppulse.\allowbreak{}events}. The message key is \texttt{user\_id}; the producer is idempotent and uses \texttt{acks=\allowbreak{}all}. Kafka acknowledges only after at least 2 in-sync replicas have written the record.
+\item
+  \textbf{Speed layer.} Five Structured Streaming jobs read the same topic, each with its own consumer group:
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \texttt{bronze\_sink} writes the raw events to HDFS.
+  \item
+    \texttt{kpi\_minute} computes KPIs over 1-minute windows.
+  \item
+    \texttt{trending} computes top products over sliding windows.
+  \item
+    \texttt{sessions} tracks the state of each session, raises alerts and scores purchase likelihood.
+  \item
+    \texttt{category\_summary} maintains a running total per category.
+  \end{itemize}
+\item
+  \textbf{Real-time serving.} Results are written to Cassandra (upsert by primary key) and Redis (atomic overwrite). Alerts are pushed to the topic \texttt{shoppulse.\allowbreak{}alerts}.
+\item
+  \textbf{Nightly batch layer.} Airflow runs the DAG \texttt{shoppulse\_daily}: bronze → silver → gold → ML → reconciliation → export to Cassandra.
+\item
+  \textbf{Query.} Trino joins the gold tables on HDFS with the real-time tables on Cassandra into Lambda views. Superset draws dashboards from Trino. FastAPI serves recommendations from Cassandra and Redis.
+\end{enumerate}
+
+\subsubsection{Three-tier data lake}\label{three-tier-data-lake}
+
+\begin{figure}
+\centering
+\includegraphics[width=1\linewidth,height=\textheight,keepaspectratio,alt={Figure 2.2. Data flow through the bronze, silver and gold tiers}]{fig_datalake_en.pdf}
+\caption{Figure 2.2. Data flow through the bronze, silver and gold tiers}
+\end{figure}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\caption{Table 2.2. Data lake design}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Tier
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Main tables
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Partitioning
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Notes
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Tier
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Main tables
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Partitioning
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Notes
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+bronze & \texttt{events\_batch}, \texttt{events\_stream} & \texttt{event\_date} & Raw data as received, plus \texttt{event\_id}. Contains the original \texttt{user\_id}, so only Spark may read it (HDFS ACL) \\
+silver & \texttt{events}, \texttt{events\_quarantine}, \texttt{dim\_product}, \texttt{dim\_user}, \texttt{dim\_promotion} & \texttt{event\_date} & Cleaned and deduplicated; \texttt{user\_id} hashed into \texttt{user\_key}; enriched with category, price and promotion \\
+gold & 20 aggregate and ML-output tables & by day when large & Source for Trino, Superset and Cassandra \\
+\end{longtable}
+
+\subsubsection{Exactly-once in the speed layer}\label{exactly-once-in-the-speed-layer}
+
+\begin{figure}
+\centering
+\includegraphics[width=1\linewidth,height=\textheight,keepaspectratio,alt={Figure 2.3. Exactly-once in normal operation (steps 1–5) and when the driver dies mid-batch (steps 6–9)}]{fig_exactly_once_en.pdf}
+\caption{Figure 2.3. Exactly-once in normal operation (steps 1–5) and when the driver dies mid-batch (steps 6–9)}
+\end{figure}
+
+End-to-end exactly-once requires three conditions:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{A replayable source.} Kafka can be re-read from any offset.
+\item
+  \textbf{A checkpoint.} Spark writes the offset range \texttt{{[}a,\ b)} of each micro-batch to a checkpoint on HDFS \textbf{before} processing it.
+\item
+  \textbf{An idempotent sink.} Writing the same batch twice does not change the result.
+\end{enumerate}
+
+If the driver dies mid-batch, Spark Operator restarts it. The new driver reads the checkpoint and reprocesses exactly the range \texttt{{[}a,\ b)}. Because the sinks are idempotent, the second write creates no duplicates.
+
+\subsection{2.4 Storage design}\label{storage-design}
+
+\subsubsection{Kafka design}\label{kafka-design}
+
+\begin{itemize}
+\tightlist
+\item
+  The topic \texttt{shoppulse.\allowbreak{}events} has 6 partitions, which is the maximum number of parallel read tasks. With RF=3 and \texttt{min.\allowbreak{}insync.\allowbreak{}replicas=\allowbreak{}2}, the system tolerates the loss of one broker without losing committed records.
+\item
+  The message key is \texttt{user\_id}, so all events of one user land in the same partition. Event order is therefore preserved per user; Kafka only guarantees order within a partition.
+\item
+  Each job reads with its own consumer group and keeps its own offsets, which is equivalent to independent subscribers.
+\item
+  The topic \texttt{shoppulse.\allowbreak{}products} is compacted: Kafka keeps only the latest record for each product.
+\item
+  Security: SCRAM-SHA-512 authentication and least-privilege ACLs per client (\texttt{infra/\allowbreak{}k8s/\allowbreak{}kafka/\allowbreak{}users.\allowbreak{}yaml}).
+\end{itemize}
+
+\subsubsection{Cassandra design}\label{cassandra-design}
+
+The tables follow a \textbf{query-first} design: queries are defined first, and each table is designed so that each query touches a single partition and no partition grows without bound.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2000}}@{}}
+\caption{Table 2.3. Cassandra data model}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Table
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Query served
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Partition key
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Clustering
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+TTL
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Table
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Query served
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Partition key
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Clustering
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+TTL
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{kpi\_minute} & Per-minute KPIs of one category on one day (Q1) & \texttt{(\allowbreak{}day,\allowbreak{}\ cat\_l1)} & \texttt{window\_start\ DESC} & 30 days \\
+\texttt{category\_summary\_live} & Running totals per category (Q1) & \texttt{cat\_l1} & --- & --- \\
+\texttt{trending\_by\_window} & Top-K history (Q2) & \texttt{day} & \texttt{window\_end\ DESC,\allowbreak{}\ rank} & 7 days \\
+\texttt{alerts\_by\_day} & Alerts by type (Q3, Q4) & \texttt{(\allowbreak{}day,\allowbreak{}\ alert\_type)} & \texttt{event\_ts\ DESC,\allowbreak{}\ session\_id} & 7 days \\
+\texttt{live\_sessions} & Purchase probability of a session (Q5) & \texttt{session\_id} & --- & 1 day \\
+\texttt{recs\_by\_user} & Recommendations for one user (Q6) & \texttt{user\_key} & \texttt{rank} & --- \\
+\texttt{also\_viewed\_by\_product} & Products viewed together (Q6) & \texttt{product\_id} & \texttt{rank} & --- \\
+\texttt{customer\_profile} & RFM profile and cluster (Q7) & \texttt{user\_key} & --- & --- \\
+\end{longtable}
+
+Consistency levels are chosen per query, with N=3 replicas:
+
+\begin{itemize}
+\tightlist
+\item
+  Streaming writes use \texttt{LOCAL\_QUORUM} (W=2), so writes succeed when one node is down.
+\item
+  Dashboards read with \texttt{ONE} to favour latency.
+\item
+  Reads that must be exact (reconciliation) use \texttt{LOCAL\_QUORUM} (R=2). Since R + W = 4 \textgreater{} N = 3, they always see the latest write.
+\end{itemize}
+
+This design directly illustrates the Dynamo-style mechanisms from the lectures: consistent hashing with virtual nodes, N/R/W, hinted handoff, Merkle-tree anti-entropy repair (\texttt{nodetool\ repair}) and gossip.
+
+\subsection{2.5 Key design decisions}\label{key-design-decisions}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Table 2.4. Summary of architectural decisions (details in \protect\texttt{docs/\allowbreak{}adr/\allowbreak{}0001–0006})}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Decision
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Alternatives considered
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Rationale
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Decision
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Alternatives considered
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Rationale
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Lambda over Kappa & Kappa (stream only, replay to recompute) & ML and historical analysis are batch by nature; batch corrects speed-layer errors; the value of batch is measurable through reconciliation \\
+Kubernetes (multi-node k3s) & YARN, Docker Compose, single-machine kind & The guideline requires Kubernetes or cloud; a multi-machine cluster allows real chaos tests; Kubernetes manages Spark and every other service \\
+Cassandra + Redis for serving & MongoDB, HBase & Very fast writes, no single point of failure, tunable consistency per query; Redis sorted sets for top-K. HBase would need ZooKeeper and an HMaster \\
+HDFS for the data lake & MinIO/S3 & Matches the lectures (replication, fsck, re-replication); read directly by Spark and Trino \\
+Parquet (warm tier), Avro (Kafka) & CSV, JSON, ORC & Parquet supports column pruning and predicate pushdown; Avro gives every Kafka record a schema \\
+Spark 3.5.7, Java 17 & Spark 4.x, Java 21 & Spark 3.5 is stable with GraphFrames and the connectors; Java 21 breaks pandas UDFs through Arrow \\
+\end{longtable}
+

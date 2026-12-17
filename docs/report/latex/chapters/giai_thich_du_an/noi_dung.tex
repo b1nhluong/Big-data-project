@@ -1,0 +1,746 @@
+\section*{Cách dùng tài liệu này}\label{cuxe1ch-duxf9ng-tuxe0i-liux1ec7u-nuxe0y}
+\addcontentsline{toc}{section}{Cách dùng tài liệu này}
+
+Đây là tài liệu \textbf{nội bộ của nhóm}, không phải báo cáo nộp. Mục đích của nó là để mọi thành viên hiểu toàn bộ dự án, kể cả phần mình không trực tiếp làm, và trả lời được câu hỏi phản biện.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Báo cáo nộp} (\texttt{Bao\allowbreak{}Cao\_Shop\allowbreak{}Pulse\_IT4931\_VI} / \texttt{Report\_Shop\allowbreak{}Pulse\_IT4043E\_EN}) viết đúng khung 4 phần của giảng viên, văn phong học thuật.
+\item
+  \textbf{Tài liệu này} giải thích bằng lời thường: dự án làm gì, vì sao chọn như vậy, và từng phần chạy ra sao. Có ví dụ cụ thể, bản đồ file và bộ câu hỏi phản biện.
+\end{itemize}
+
+Gợi ý đọc:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Người mới: đọc mục 1, 2 và 3 trước. Đọc xong ba mục này là kể lại được dự án trong 5 phút.
+\item
+  Trước buổi bảo vệ: đọc mục 4 đến 9 cho phần mình phụ trách, và mục 12 cho toàn bộ.
+\item
+  Khi chạy hoặc sửa mã: dùng mục 10 và 11.
+\end{enumerate}
+
+\section{1. Dự án trong một trang}\label{dux1ef1-uxe1n-trong-mux1ed9t-trang}
+
+\textbf{ShopPulse} là hệ thống dữ liệu lớn cho một sàn thương mại điện tử. Mỗi lần khách xem sản phẩm, thêm vào giỏ, bỏ khỏi giỏ hoặc mua hàng, hệ thống nhận được một \textbf{sự kiện}. Dữ liệu dùng là bộ REES46 thật trên Kaggle: 285 triệu sự kiện, 7 tháng (10/2019 -- 4/2020).
+
+Hệ thống trả lời hai nhóm câu hỏi:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Cần nhanh (vài giây):} phút này bán được bao nhiêu? sản phẩm nào đang hot? giỏ hàng nào vừa bị bỏ? tài khoản nào giống bot? khách đang xem có khả năng mua không?
+\item
+  \textbf{Cần đúng (chạy hằng đêm trên toàn lịch sử):} doanh thu từng ngày, phân khúc khách hàng, phễu chuyển đổi, gợi ý sản phẩm cho từng người, dự báo doanh thu.
+\end{itemize}
+
+Vì hai nhóm câu hỏi có yêu cầu khác nhau, nhóm dùng \textbf{kiến trúc Lambda}, gồm hai đường xử lý chạy song song trên cùng dữ liệu:
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Bảng 1.1. Ba lớp của ShopPulse}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Đường
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Công nghệ
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Đặc điểm
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Đường
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Công nghệ
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Đặc điểm
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Speed layer (đường nhanh) & Kafka → Spark Structured Streaming → Cassandra, Redis & Trễ vài giây, chỉ nhìn dữ liệu gần đây, có thể bỏ sót sự kiện đến quá trễ \\
+Batch layer (đường chậm) & HDFS → Spark batch (Airflow điều phối) → Parquet gold & Chạy mỗi đêm, nhìn toàn bộ lịch sử, tính lại chính xác \\
+Serving layer (phục vụ) & Trino, Superset, Grafana, FastAPI & Gộp kết quả hai đường để người dùng truy vấn \\
+\end{longtable}
+
+Điểm nhóm làm khác nhiều nhóm khác: có \textbf{job đối soát} so kết quả đường nhanh với đường chậm. Trên dữ liệu mẫu có 1\% bản trùng và 2\% sự kiện trễ, hai đường khớp 100\% lượt xem và đơn mua, sai số doanh thu 0\%. Đây là bằng chứng bằng số rằng hệ thống đúng.
+
+Toàn bộ chạy trên cụm \textbf{Kubernetes (k3s)} gồm 2--3 laptop nối qua Tailscale.
+
+\section{2. Khái niệm nền tảng}\label{khuxe1i-niux1ec7m-nux1ec1n-tux1ea3ng}
+
+Mục này giải thích các khái niệm cần nắm, theo đúng cách chúng được dùng trong dự án.
+
+\subsection{2.1 Kiến trúc Lambda và Kappa}\label{kiux1ebfn-truxfac-lambda-vuxe0-kappa}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Lambda:} hai đường batch và speed song song. Batch là ``nguồn sự thật'', speed là ``bản nháp nhanh''. Khi speed sai, batch sửa lại vào đêm đó.
+\item
+  \textbf{Kappa:} chỉ có một đường stream. Muốn tính lại thì phát lại toàn bộ dữ liệu từ Kafka.
+\item
+  \textbf{Vì sao nhóm chọn Lambda:} các bài ML (ALS, KMeans, đồ thị, chuỗi thời gian) bản chất là batch trên toàn lịch sử. Phát lại 285 triệu sự kiện từ Kafka cho mỗi lần tính lại là quá đắt. Kafka vẫn giữ 7 ngày, nên khi speed layer cần khôi phục thì vẫn phát lại được kiểu Kappa.
+\end{itemize}
+
+\subsection{2.2 Kafka: hàng đợi sự kiện}\label{kafka-huxe0ng-ux111ux1ee3i-sux1ef1-kiux1ec7n}
+
+Hãy hình dung Kafka như một \textbf{cuốn sổ ghi chỉ thêm, không sửa}:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Topic} là một cuốn sổ (\texttt{shoppulse.\allowbreak{}events}). Nó chia thành 6 \textbf{partition} để nhiều người đọc song song.
+\item
+  \textbf{Offset} là số thứ tự dòng trong một partition. Người đọc nhớ mình đã đọc tới offset nào, nên có thể đọc lại từ bất kỳ vị trí nào. Đây là điều kiện đầu tiên của exactly-once.
+\item
+  \textbf{Key = \texttt{user\_id}:} Kafka chỉ đảm bảo thứ tự trong một partition. Cùng user thì cùng partition, nên các sự kiện của một phiên đến đúng thứ tự.
+\item
+  \textbf{RF=3, \texttt{min.\allowbreak{}insync.\allowbreak{}replicas=\allowbreak{}2}, \texttt{acks=\allowbreak{}all}:} mỗi bản ghi có 3 bản sao trên 3 broker. Producer chỉ coi là gửi xong khi ít nhất 2 bản sao đã ghi. Mất 1 broker không mất dữ liệu.
+\item
+  \textbf{Consumer group:} mỗi job streaming có nhóm riêng, nên 5 job đọc cùng topic mà không ảnh hưởng nhau.
+\end{itemize}
+
+\subsection{2.3 HDFS và data lake ba tầng}\label{hdfs-vuxe0-data-lake-ba-tux1ea7ng}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{HDFS:} hệ thống file phân tán. File được chia thành block, mỗi block có 3 bản sao trên 3 DataNode. NameNode giữ ``mục lục'' (block nào ở đâu).
+\item
+  \textbf{Ba tầng (medallion):}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{bronze:} dữ liệu thô đúng như nhận được, \textbf{không bao giờ sửa}. Đây là lưới an toàn: sai logic thì chạy lại từ bronze.
+  \item
+    \emph{silver:} đã làm sạch, khử trùng, ẩn danh \texttt{user\_id}, gắn thêm danh mục và khuyến mãi.
+  \item
+    \emph{gold:} các bảng tổng hợp và kết quả ML, sẵn sàng cho dashboard và API.
+  \end{itemize}
+\item
+  \textbf{Parquet:} định dạng lưu theo cột, có nén. Muốn đọc 2 cột thì chỉ đọc 2 cột đó, và bỏ qua được các khối dữ liệu không thoả điều kiện lọc. Parquet chỉ tốn khoảng 25\% dung lượng so với CSV.
+\end{itemize}
+
+\subsection{2.4 Spark: batch và streaming}\label{spark-batch-vuxe0-streaming}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Spark} chia dữ liệu thành các \textbf{partition} và xử lý song song trên nhiều executor. Driver lên kế hoạch, executor làm việc.
+\item
+  \textbf{Shuffle (Exchange)} là bước tráo dữ liệu qua mạng giữa các executor, ví dụ khi \texttt{group\allowbreak{}By} hoặc \texttt{join}. Shuffle là thao tác đắt nhất, nên phần lớn tối ưu trong dự án nhằm \textbf{bớt shuffle}.
+\item
+  \textbf{Catalyst, AQE, CBO:} Catalyst là bộ tối ưu truy vấn. AQE (Adaptive Query Execution) điều chỉnh kế hoạch lúc đang chạy, ví dụ gộp các partition nhỏ. CBO (Cost-Based Optimizer) dùng thống kê bảng để chọn thứ tự join.
+\item
+  \textbf{Structured Streaming} xử lý luồng theo từng \textbf{micro-batch} (lô nhỏ vài giây). Lập trình giống hệt DataFrame batch.
+\end{itemize}
+
+\subsection{2.5 Watermark, output mode, state}\label{watermark-output-mode-state}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Event time và processing time:} event time là lúc sự kiện xảy ra; processing time là lúc hệ thống nhận được. Sự kiện có thể đến trễ.
+\item
+  \textbf{Watermark 10 phút} = thời gian sự kiện lớn nhất đã thấy trừ 10 phút. Cửa sổ nào kết thúc trước watermark thì bị chốt và xoá state. Sự kiện trễ hơn 10 phút bị speed layer bỏ, nhưng vẫn nằm trong bronze nên batch layer tính lại đúng.
+\item
+  \textbf{Output mode:}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{append:} chỉ phát các dòng mới, không bao giờ sửa (dùng cho ghi dữ liệu thô).
+  \item
+    \emph{update:} phát các dòng vừa thay đổi (dùng cho KPI theo phút, trending, phiên).
+  \item
+    \emph{complete:} phát lại toàn bộ bảng mỗi lần (chỉ dùng khi bảng nhỏ, ví dụ khoảng 15 danh mục).
+  \end{itemize}
+\item
+  \textbf{State:} thông tin job phải nhớ giữa các micro-batch, ví dụ phiên đang mở của từng khách. Nhóm giới hạn mỗi phiên 300 sản phẩm và lưu state trong RocksDB ngoài heap JVM.
+\end{itemize}
+
+\subsection{2.6 Exactly-once}\label{exactly-once}
+
+``Mỗi sự kiện được tính đúng một lần, kể cả khi có sự cố.'' Cần đủ \textbf{ba điều kiện}:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Nguồn phát lại được:} Kafka đọc lại được theo offset.
+\item
+  \textbf{Checkpoint:} trước khi xử lý một micro-batch, Spark ghi ``tôi sắp xử lý offset từ a đến b'' xuống HDFS.
+\item
+  \textbf{Sink idempotent:} ghi cùng một dữ liệu hai lần cho kết quả như ghi một lần. Cassandra upsert theo khoá chính, Redis ghi đè, file sink có log commit.
+\end{enumerate}
+
+Ví dụ: driver chết giữa lúc xử lý offset 100--200. Driver mới đọc checkpoint, xử lý lại đúng 100--200. Do sink idempotent, các dòng đã ghi trước đó bị ghi đè chứ không cộng thêm. Thiếu điều kiện 3 thì chỉ còn at-least-once (có thể đếm trùng).
+
+\subsection{2.7 Cassandra và Redis}\label{cassandra-vuxe0-redis}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Cassandra:} cơ sở dữ liệu NoSQL phân tán, không có node chủ, ghi rất nhanh. Dữ liệu chia theo \textbf{partition key} bằng consistent hashing.
+\item
+  \textbf{Thiết kế theo truy vấn (query-first):} viết ra câu truy vấn trước, rồi thiết kế bảng sao cho mỗi truy vấn chỉ đọc một partition. Vì vậy cùng một dữ liệu có thể nằm ở nhiều bảng.
+\item
+  \textbf{N, R, W:} N=3 bản sao. Ghi \texttt{LOCAL\_QUORUM} (W=2) và đọc \texttt{LOCAL\_QUORUM} (R=2): vì R + W \textgreater{} N nên luôn đọc thấy bản mới nhất. Dashboard đọc \texttt{ONE} để nhanh hơn, chấp nhận có thể thấy bản cũ.
+\item
+  \textbf{AP hay CP?} Tuỳ truy vấn: QUORUM nghiêng về nhất quán (CP), ONE nghiêng về sẵn sàng (AP).
+\item
+  \textbf{Redis:} lưu key-value trong RAM. Nhóm dùng sorted set để giữ top-K sản phẩm hot.
+\end{itemize}
+
+\subsection{2.8 Kubernetes}\label{kubernetes}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Pod:} đơn vị chạy nhỏ nhất (một hoặc vài container). \textbf{Namespace:} nhóm tài nguyên; dự án có 5 namespace: \texttt{kafka}, \texttt{storage}, \texttt{compute}, \texttt{serving}, \texttt{monitoring}.
+\item
+  \textbf{Operator:} phần mềm quản lý một loại ứng dụng phức tạp. Strimzi quản lý Kafka; Spark Operator chạy job Spark dưới dạng tài nguyên \texttt{Spark\allowbreak{}Application}.
+\item
+  \textbf{HPA:} tự tăng giảm số pod theo CPU. \textbf{Anti-affinity:} buộc các bản sao nằm trên các máy khác nhau. \textbf{NetworkPolicy:} tường lửa giữa các pod.
+\end{itemize}
+
+\section{3. Hành trình của một sự kiện}\label{huxe0nh-truxecnh-cux1ee7a-mux1ed9t-sux1ef1-kiux1ec7n}
+
+Ví dụ một sự kiện cụ thể đi qua toàn bộ hệ thống:
+
+\begin{quote}
+Lúc 10:15:03 ngày 17/11/2019, khách \texttt{user\_id=\allowbreak{}512} thêm điện thoại \texttt{product\_id=\allowbreak{}1004856} (giá 130,76) vào giỏ, trong phiên \texttt{abc-123}.
+\end{quote}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Sinh ra.} Replayer (\texttt{ingestion/\allowbreak{}replayer.\allowbreak{}py}) đọc dòng này từ file REES46. Nó tính \texttt{event\_id\ =\allowbreak{}\ SHA-1(\allowbreak{}"2019-11-17\ 10:15:03\textbar{}\allowbreak{}cart\textbar{}\allowbreak{}1004856\textbar{}\allowbreak{}512\textbar{}\allowbreak{}abc-123")}, rồi gửi vào topic \texttt{shoppulse.\allowbreak{}events} với key \texttt{512}. Kafka ghi vào 3 broker rồi xác nhận.
+\item
+  \textbf{Speed layer} (vài giây sau). Năm job cùng đọc sự kiện này:
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \texttt{bronze\_sink} ghi nó vào \texttt{bronze/\allowbreak{}events\_stream/\allowbreak{}event\_date=\allowbreak{}2019-11-17/\allowbreak{}}.
+  \item
+    \texttt{kpi\_minute} cộng 1 vào ô ``cart, danh mục electronics, phút 10:15'' rồi upsert vào Cassandra.
+  \item
+    \texttt{trending} cộng điểm cho sản phẩm 1004856 trong cửa sổ 10 phút, rồi ghi top-K vào Redis.
+  \item
+    \texttt{sessions} cập nhật state phiên \texttt{abc-123}: số lần cart tăng lên, thêm sản phẩm vào danh sách, đặt hẹn giờ 30 phút. Mô hình GBT chấm lại xác suất mua và ghi vào \texttt{live\_sessions}.
+  \item
+    \texttt{category\_summary} cộng vào tổng của danh mục electronics.
+  \end{itemize}
+\item
+  \textbf{Nếu khách không mua} sau 30 phút (theo event time), hẹn giờ hết hạn, job \texttt{sessions} phát cảnh báo \textbf{bỏ giỏ} vào \texttt{shoppulse.\allowbreak{}alerts} và bảng \texttt{alerts\_by\_day}.
+\item
+  \textbf{Ban đêm}, Airflow chạy DAG \texttt{shoppulse\_daily}:
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{silver:} sự kiện được kiểm tra chất lượng, khử trùng theo \texttt{event\_id} (nếu nó có cả ở bản CSV lẫn bản stream thì chỉ giữ một), \texttt{user\_id=\allowbreak{}512} được băm thành \texttt{user\_key}, gắn khuyến mãi nếu có.
+  \item
+    \emph{gold:} sự kiện góp vào KPI ngày, phễu, hồ sơ RFM của khách, cặp sản phẩm xem cùng.
+  \item
+    \emph{ML:} góp vào dữ liệu huấn luyện ALS (gợi ý), GBT (dự đoán mua), KMeans (phân khúc).
+  \item
+    \emph{đối soát:} so KPI ngày 17/11 của speed với batch.
+  \item
+    \emph{xuất:} gợi ý và hồ sơ khách được đẩy sang Cassandra.
+  \end{itemize}
+\item
+  \textbf{Truy vấn.} Ngày hôm sau, ứng dụng gọi \texttt{GET\ /\allowbreak{}v1/\allowbreak{}recommendations/\allowbreak{}512}. API băm \texttt{512} thành \texttt{user\_key}, đọc \texttt{recs\_by\_user} từ Cassandra và trả về 10 sản phẩm. Superset hiển thị phễu và doanh thu qua Trino.
+\end{enumerate}
+
+\section{4. Thu nhận dữ liệu (ingestion)}\label{thu-nhux1eadn-dux1eef-liux1ec7u-ingestion}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\caption{Bảng 4.1. Các file thu nhận dữ liệu}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+File
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Việc làm
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+File
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Việc làm
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{ingestion/\allowbreak{}generate\_sample.\allowbreak{}py} & Sinh dữ liệu mẫu cùng lược đồ REES46 (300 nghìn sự kiện), có sở thích danh mục theo user để ML có tín hiệu \\
+\texttt{ingestion/\allowbreak{}csv\_to\_parquet.\allowbreak{}py} & Nạp CSV lịch sử vào \texttt{bronze/\allowbreak{}events\_batch}, phân vùng theo ngày, thêm \texttt{event\_id} \\
+\texttt{ingestion/\allowbreak{}replayer.\allowbreak{}py} & Phát lại REES46 vào Kafka theo nhịp thời gian thật (tăng tốc được, ví dụ 60 lần) \\
+\texttt{ingestion/\allowbreak{}chaos.\allowbreak{}py} & Bơm lỗi có kiểm soát: 1\% bản trùng, 2\% sự kiện trễ tới 15 phút \\
+\texttt{ingestion/\allowbreak{}promotions.\allowbreak{}py} & Sinh lịch khuyến mãi vào PostgreSQL; Spark đọc song song qua JDBC \\
+\texttt{ingestion/\allowbreak{}avro/\allowbreak{}event.\allowbreak{}avsc} & Lược đồ Avro của sự kiện, các trường mở rộng có mặc định \texttt{null} \\
+\end{longtable}
+
+Điểm quan trọng: \texttt{event\_id} được tính \textbf{giống hệt} ở Python và Spark (có unit test kiểm tra). Nhờ vậy cùng một sự kiện đi qua cả đường batch lẫn đường stream vẫn được nhận ra là một.
+
+\section{5. Batch layer}\label{batch-layer}
+
+\subsection{\texorpdfstring{5.1 Thư viện dùng chung \texttt{shoppulse/\allowbreak{}}}{5.1 Thư viện dùng chung shoppulse/}}\label{thux1b0-viux1ec7n-duxf9ng-chung-shoppulse}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\caption{Bảng 5.1. Thư viện dùng chung}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+File
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Nội dung
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+File
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Nội dung
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{config.\allowbreak{}py} & Đọc \texttt{conf/\allowbreak{}shoppulse.\allowbreak{}yaml}, chọn profile \texttt{local} hoặc \texttt{k8s}, cho phép ghi đè bằng biến môi trường \texttt{SHOPPULSE\_*} \\
+\texttt{spark.\allowbreak{}py} & Tạo SparkSession với cấu hình chung (Kryo, Arrow, AQE, số shuffle partition) \\
+\texttt{schemas.\allowbreak{}py} & Lược đồ sự kiện, hàm \texttt{event\_id} (bản Python và bản Spark) \\
+\texttt{quality.\allowbreak{}py} & Luật chất lượng dùng chung: \texttt{dq\_reason(\allowbreak{})} cho batch, \texttt{is\_valid(\allowbreak{})} cho streaming \\
+\texttt{udfs.\allowbreak{}py} & UDF tách danh mục, phân nhóm giá; UDAF Gini và median \\
+\texttt{io.\allowbreak{}py} & Đọc ghi theo tầng của data lake \\
+\end{longtable}
+
+\subsection{5.2 Các job batch}\label{cuxe1c-job-batch}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Bảng 5.2. Các job batch}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+File
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Đầu vào → đầu ra
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Kỹ thuật đáng nhớ
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+File
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Đầu vào → đầu ra
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Kỹ thuật đáng nhớ
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{batch/\allowbreak{}silver.\allowbreak{}py} & bronze → silver & Cách ly dòng lỗi, khử trùng \texttt{event\_id}, băm \texttt{user\_id}, broadcast join khuyến mãi \\
+\texttt{batch/\allowbreak{}gold\_kpis.\allowbreak{}py} & silver → KPI ngày, phễu, heatmap & \texttt{ROLLUP}, \texttt{PIVOT}/\texttt{UNPIVOT}, trung bình trượt 7 ngày \\
+\texttt{batch/\allowbreak{}gold\_customers.\allowbreak{}py} & silver → phiên, RFM & \texttt{lag} + \texttt{sum} tích luỹ để dựng phiên; \texttt{approx\allowbreak{}Quantile} cho RFM \\
+\texttt{batch/\allowbreak{}gold\_products.\allowbreak{}py} & silver → top sản phẩm, Gini, cặp xem cùng & \texttt{row\_number}, pandas UDAF, hàm bậc cao trên mảng \\
+\texttt{batch/\allowbreak{}reconciliation.\allowbreak{}py} & speed + batch → báo cáo lệch & Bỏ cửa sổ chưa đóng; so theo ngày và danh mục \\
+\texttt{batch/\allowbreak{}compaction.\allowbreak{}py} & gom file nhỏ & Ghi thư mục tạm rồi đổi tên nguyên tử \\
+\texttt{batch/\allowbreak{}optimization.\allowbreak{}py} & thí nghiệm tối ưu & join (broadcast, sort-merge, bucket), UDF, cache, AQE, CBO, salting \\
+\texttt{batch/\allowbreak{}format\_benchmark.\allowbreak{}py}, \texttt{bronze\_layout\_benchmark.\allowbreak{}py} & so định dạng và bố cục & CSV/JSON/Parquet/ORC; sắp xếp + Zstd \\
+\texttt{batch/\allowbreak{}rdd\_vs\_dataframe.\allowbreak{}py}, \texttt{eda.\allowbreak{}py} & so API; khám phá dữ liệu & \\
+\end{longtable}
+
+\subsection{\texorpdfstring{5.3 DAG Airflow \texttt{shoppulse\_daily}}{5.3 DAG Airflow shoppulse\_daily}}\label{dag-airflow-shoppulse_daily}
+
+Thứ tự phụ thuộc (trong \texttt{airflow/\allowbreak{}dags/\allowbreak{}}):
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \texttt{promotions} và \texttt{compaction} chạy trước, rồi đến \texttt{silver}.
+\item
+  \texttt{silver} → ba job gold; \texttt{silver} → \texttt{reconciliation}; \texttt{silver} → GBT và ALS.
+\item
+  Gold khách hàng → KMeans; gold sản phẩm → đồ thị; gold KPI → chuỗi thời gian; GBT → thống kê.
+\item
+  ALS, KMeans, đồ thị xong → \texttt{export} sang Cassandra.
+\end{enumerate}
+
+Mỗi task là một \texttt{Spark\allowbreak{}Application} tạo từ khuôn \texttt{templates/\allowbreak{}spark\_batch.\allowbreak{}yaml}, retry 2 lần khi lỗi.
+
+\section{6. Speed layer}\label{speed-layer}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2000}}@{}}
+\caption{Bảng 6.1. Năm job streaming}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Job
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Đọc
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Làm gì
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Ghi
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Mode
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Job
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Đọc
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Làm gì
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Ghi
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Mode
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{bronze\_sink.\allowbreak{}py} & Kafka & Ghi thô, phân vùng theo ngày, trigger 1 phút & HDFS bronze & append \\
+\texttt{kpi\_minute.\allowbreak{}py} & Kafka & Watermark 10 phút, khử trùng, join bảng sản phẩm, cửa sổ 1 phút & Cassandra \texttt{kpi\_minute} & update \\
+\texttt{trending.\allowbreak{}py} & Kafka & Cửa sổ trượt 10 phút, bước 1 phút, top-K & Redis (ghi khoá tạm rồi \texttt{RENAME}) & update \\
+\texttt{sessions.\allowbreak{}py} & Kafka & Máy trạng thái theo phiên, hết hạn 30 phút, phát hiện bot, chấm GBT & Cassandra \texttt{live\_sessions}, \texttt{alerts\_by\_day}; Kafka \texttt{shoppulse.\allowbreak{}alerts} & update \\
+\texttt{category\_summary.\allowbreak{}py} & Kafka & Tổng chạy theo danh mục & Cassandra & complete \\
+\end{longtable}
+
+File hỗ trợ: \texttt{common.\allowbreak{}py} (đọc Kafka, giải mã, gỡ listener khi dừng), \texttt{sinks.\allowbreak{}py} (sink idempotent), \texttt{metrics.\allowbreak{}py} (xuất 9 metric sang Prometheus).
+
+\section{7. Phân tích nâng cao và ML}\label{phuxe2n-tuxedch-nuxe2ng-cao-vuxe0-ml}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Bảng 7.1. Các bài toán ML}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+File
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bài toán
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Kết quả trên dữ liệu mẫu
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+File
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bài toán
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Kết quả trên dữ liệu mẫu
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{ml/\allowbreak{}features.\allowbreak{}py} & Đặc trưng phiên dùng chung cho batch và stream & --- \\
+\texttt{ml/\allowbreak{}purchase\_propensity.\allowbreak{}py} & Dự đoán phiên có mua không (GBT, so với Logistic Regression) & AUC-ROC 0,929 (LR 0,918) \\
+\texttt{ml/\allowbreak{}als\_recommender.\allowbreak{}py} & Gợi ý sản phẩm (ALS implicit) & NDCG@10 0,162 so với baseline 0,137 \\
+\texttt{ml/\allowbreak{}segmentation.\allowbreak{}py} & Phân khúc khách (KMeans trên RFM) & k=6, silhouette 0,527 \\
+\texttt{ml/\allowbreak{}product\_graph.\allowbreak{}py} & Đồ thị sản phẩm xem cùng (PageRank, label propagation) & Sản phẩm trung tâm, cộng đồng \\
+\texttt{ml/\allowbreak{}timeseries.\allowbreak{}py} & Dự báo và phát hiện bất thường doanh thu (Holt, z-score) & WAPE 0,72 so với seasonal naive 0,97 \\
+\texttt{ml/\allowbreak{}stats.\allowbreak{}py} & Tương quan, kiểm định chi-bình-phương & p-value \\
+\end{longtable}
+
+\textbf{Lưu ý khi trình bày:} các số ML đo trên dữ liệu mẫu tự sinh, chỉ chứng minh pipeline chạy đúng. Số trên dữ liệu thật phải đo lại trên cụm.
+
+\section{8. Serving layer}\label{serving-layer}
+
+\subsection{\texorpdfstring{8.1 API (FastAPI, \texttt{serving/\allowbreak{}api/\allowbreak{}})}{8.1 API (FastAPI, serving/api/)}}\label{api-fastapi-servingapi}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Bảng 8.1. Các endpoint của API}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Endpoint
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Trả về
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Đọc từ
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Endpoint
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Trả về
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Đọc từ
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{GET\ /\allowbreak{}health} & Trạng thái API và các backend & --- \\
+\texttt{GET\ /\allowbreak{}v1/\allowbreak{}recommendations/\allowbreak{}\{user\_id\}} & 10 sản phẩm gợi ý & Cassandra \texttt{recs\_by\_user}; khi Cassandra lỗi thì lấy trending từ Redis \\
+\texttt{GET\ /\allowbreak{}v1/\allowbreak{}trending} & Top sản phẩm hot & Redis \\
+\texttt{GET\ /\allowbreak{}v1/\allowbreak{}products/\allowbreak{}\{product\_id\}/\allowbreak{}also-viewed} & Sản phẩm hay được xem cùng & Cassandra \texttt{also\_viewed\_by\_product} \\
+\texttt{GET\ /\allowbreak{}v1/\allowbreak{}sessions/\allowbreak{}\{session\_id\}/\allowbreak{}score} & Xác suất mua của phiên & Cassandra \texttt{live\_sessions} \\
+\texttt{GET\ /\allowbreak{}v1/\allowbreak{}customers/\allowbreak{}\{user\_id\}/\allowbreak{}profile} & RFM và phân khúc & Cassandra \texttt{customer\_profile} \\
+\end{longtable}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Circuit breaker} (\texttt{circuit\_breaker.\allowbreak{}py}): sau 5 lỗi liên tiếp thì ``ngắt mạch'', từ chối ngay thay vì chờ timeout; sau 30 s (Cassandra) hoặc 15 s (Redis) cho thử một yêu cầu.
+\item
+  \textbf{Audit log:} mỗi yêu cầu ghi một dòng JSON có \texttt{request\_id}, không bao giờ ghi \texttt{user\_id} gốc.
+\end{itemize}
+
+\subsection{8.2 Trino, Superset, Grafana}\label{trino-superset-grafana}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Trino} truy vấn SQL trên cả HDFS (qua Hive Metastore) và Cassandra. View Lambda gộp số batch của các ngày cũ với số speed của hôm nay.
+\item
+  \textbf{Superset}: dashboard nghiệp vụ (doanh thu, phễu, phân khúc).
+\item
+  \textbf{Grafana}: dashboard vận hành (consumer lag, tốc độ xử lý, độ trễ API) và tìm log qua Loki.
+\end{itemize}
+
+\section{9. Hạ tầng, giám sát, bảo mật}\label{hux1ea1-tux1ea7ng-giuxe1m-suxe1t-bux1ea3o-mux1eadt}
+
+\subsection{9.1 Hạ tầng}\label{hux1ea1-tux1ea7ng}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{infra/\allowbreak{}k3s/\allowbreak{}}: script cài server và join agent.
+\item
+  \texttt{infra/\allowbreak{}docker/\allowbreak{}}: Dockerfile cho Spark (3.5.7, Java 17, JAR đóng gói sẵn), replayer, Hive Metastore, Hadoop; Dockerfile của API nằm ở \texttt{serving/\allowbreak{}api/\allowbreak{}}.
+\item
+  \texttt{infra/\allowbreak{}k8s/\allowbreak{}}: manifest theo namespace; Kafka (Strimzi), HDFS, Cassandra, Redis, PostgreSQL, Trino, Airflow, giám sát, bảo mật, job sao lưu.
+\end{itemize}
+
+\subsection{9.2 Giám sát}\label{giuxe1m-suxe1t}
+
+\begin{itemize}
+\tightlist
+\item
+  9 metric cho mỗi streaming query, consumer lag, partition thiếu bản sao, độ trễ API.
+\item
+  8 luật cảnh báo Prometheus; 2 dashboard Grafana sinh bằng mã.
+\item
+  Loki và Promtail gom log JSON, giữ 7 ngày.
+\end{itemize}
+
+\subsection{9.3 Bảo mật}\label{bux1ea3o-mux1eadt}
+
+\begin{itemize}
+\tightlist
+\item
+  Kafka SCRAM-SHA-512 và ACL; Cassandra có role ghi và role chỉ đọc; HDFS ACL cho bronze; NetworkPolicy chặn mặc định; Secret cho mật khẩu.
+\item
+  \texttt{user\_key\ =\allowbreak{}\ SHA-256(\allowbreak{}salt\ \textbar{}\allowbreak{}\textbar{}\allowbreak{}\ user\_id)} từ silver trở đi.
+\item
+  Giới hạn đã nêu trong báo cáo: chưa bật TLS nội cụm và Kerberos; đường truyền giữa các máy được mã hoá bởi Tailscale.
+\end{itemize}
+
+\subsection{9.4 Sao lưu}\label{sao-lux1b0u}
+
+CronJob 03:00 UTC hằng ngày: \texttt{pg\_dump} PostgreSQL và Metastore (giữ 7 bản), snapshot HDFS cho gold và models, \texttt{nodetool\ snapshot} trên 3 node Cassandra.
+
+\section{10. Chạy dự án}\label{chux1ea1y-dux1ef1-uxe1n}
+
+\subsection{10.1 Trên một máy (để phát triển và demo nhanh)}\label{truxean-mux1ed9t-muxe1y-ux111ux1ec3-phuxe1t-triux1ec3n-vuxe0-demo-nhanh}
+
+Yêu cầu: Python 3.11, \textbf{Java 17} (Java 21 làm hỏng pandas UDF), khoảng 6 GB RAM trống.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ExtensionTok{python} \AttributeTok{{-}m}\NormalTok{ venv .venv }\KeywordTok{\&\&} \BuiltInTok{source}\NormalTok{ .venv/bin/activate}
+\ExtensionTok{pip}\NormalTok{ install }\AttributeTok{{-}r}\NormalTok{ requirements{-}dev.txt}
+\FunctionTok{make}\NormalTok{ test              }\CommentTok{\# 42 test}
+\CommentTok{\# sinh dữ liệu mẫu → toàn bộ pipeline → docs/results.md}
+\FunctionTok{make}\NormalTok{ local{-}pipeline}
+\FunctionTok{make}\NormalTok{ api{-}local         }\CommentTok{\# mở http://localhost:8000/docs}
+\end{Highlighting}
+\end{Shaded}
+
+Trên macOS với Homebrew, nếu test báo lỗi \texttt{Direct\allowbreak{}Byte\allowbreak{}Buffer}, đặt \texttt{JAVA\_HOME=\allowbreak{}/\allowbreak{}opt/\allowbreak{}homebrew/\allowbreak{}opt/\allowbreak{}openjdk@17}.
+
+\subsection{10.2 Trên cụm k3s}\label{truxean-cux1ee5m-k3s}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\CommentTok{\# máy 1; các máy khác chạy join{-}agent.sh}
+\FunctionTok{bash}\NormalTok{ infra/k3s/install{-}server.sh}
+\FunctionTok{make}\NormalTok{ helm{-}repos images images{-}k3s}
+\BuiltInTok{cd}\NormalTok{ infra/k8s/security }\KeywordTok{\&\&} \FunctionTok{cp}\NormalTok{ secrets.example.yaml secrets.yaml }\KeywordTok{\&\&} \BuiltInTok{cd} \AttributeTok{{-}}
+\FunctionTok{make}\NormalTok{ k8s{-}core k8s{-}compute k8s{-}monitoring k8s{-}serving}
+\FunctionTok{make}\NormalTok{ download{-}data load{-}history trino{-}tables}
+\FunctionTok{make}\NormalTok{ streaming{-}up replay}
+\end{Highlighting}
+\end{Shaded}
+
+Chaos test: \texttt{make\ chaos-kafka}, \texttt{make\ chaos-driver}, \texttt{make\ chaos-datanode}, \texttt{make\ chaos-cassandra}. Chi tiết từng bước trong \texttt{docs/\allowbreak{}runbook.\allowbreak{}md}.
+
+\subsection{10.3 Những số còn thiếu}\label{nhux1eefng-sux1ed1-cuxf2n-thiux1ebfu}
+
+Báo cáo có các ô \textbf{{[}Cần đo trên cụm{]}}. Sau khi chạy trên cụm, nhóm cần điền: cấu hình cụm, thời gian chạy toàn bộ 285 triệu sự kiện, strong và weak scaling, thông lượng và consumer lag, Locust 50/200/500 người dùng, 4 kịch bản chaos, kiểm chứng ACL và NetworkPolicy.
+
+\section{11. Bản đồ thư mục}\label{bux1ea3n-ux111ux1ed3-thux1b0-mux1ee5c}
+
+\begin{longtable}[]{@{}lll@{}}
+\caption{Bảng 11.1. Bản đồ thư mục (TV = thành viên, xem Phụ lục A của báo cáo)}\tabularnewline
+\toprule\noalign{}
+Đường dẫn & Ai phụ trách & Nội dung \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+Đường dẫn & Ai phụ trách & Nội dung \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{conf/\allowbreak{}shoppulse.\allowbreak{}yaml} & TV2 & Cấu hình hai profile \\
+\texttt{shoppulse/\allowbreak{}} & TV2 & Thư viện dùng chung \\
+\texttt{ingestion/\allowbreak{}} & TV1 & Thu nhận dữ liệu \\
+\texttt{batch/\allowbreak{}} & TV2 & Batch layer và thí nghiệm tối ưu \\
+\texttt{streaming/\allowbreak{}} & TV3 & Speed layer \\
+\texttt{ml/\allowbreak{}} & TV4 & ML, đồ thị, chuỗi thời gian, thống kê \\
+\texttt{serving/\allowbreak{}} & TV5 & API, xuất Cassandra, DDL Trino, schema CQL \\
+\texttt{mapreduce/\allowbreak{}} & TV1 & Hai job Hadoop Streaming và so sánh với Spark \\
+\texttt{airflow/\allowbreak{}dags/\allowbreak{}} & TV2 & DAG hằng đêm \\
+\texttt{infra/\allowbreak{}} & TV1, TV3 & Kubernetes, Docker, k3s \\
+\texttt{dashboards/\allowbreak{}} & TV4, TV5 & Superset, Grafana \\
+\texttt{tests/\allowbreak{}} & TV5 & Unit, integration, chaos \\
+\texttt{benchmarks/\allowbreak{}} & TV2, TV5 & Locust, kết quả benchmark \\
+\texttt{docs/\allowbreak{}} & Cả nhóm & Runbook, từ điển dữ liệu, ADR, bài học, kết quả \\
+\end{longtable}
+
+\section{12. Câu hỏi phản biện thường gặp}\label{cuxe2u-hux1ecfi-phux1ea3n-biux1ec7n-thux1b0ux1eddng-gux1eb7p}
+
+Mỗi thành viên phải trả lời được \textbf{tất cả} câu hỏi dưới đây, không chỉ phần của mình.
+
+\textbf{1. Vì sao Lambda mà không phải Kappa?}
+ALS, KMeans, đồ thị và chuỗi thời gian bản chất là batch trên toàn lịch sử. Batch layer còn sửa sai cho speed layer: sự kiện trễ hơn watermark bị speed loại nhưng batch vẫn tính. Kafka giữ 7 ngày nên vẫn phát lại kiểu Kappa được khi cần. Xem ADR-0001.
+
+\textbf{2. Exactly-once dựa vào đâu? Bỏ một thành phần thì sao?}
+Ba điều kiện: nguồn phát lại được, checkpoint ghi trước khi xử lý, sink idempotent. Nếu sink không idempotent (ví dụ INSERT với id tự tăng), batch chạy lại sau sự cố sẽ ghi hai lần, chỉ còn at-least-once. Bằng chứng: test tích hợp 3 lần chạy với 5\% bản trùng, và chaos kill driver.
+
+\textbf{3. Watermark 10 phút nghĩa là gì? Sự kiện trễ 11 phút thì sao?}
+Watermark bằng thời gian sự kiện lớn nhất đã thấy trừ 10 phút. Sự kiện trễ 11 phút thuộc cửa sổ đã chốt nên bị loại (đếm bằng \texttt{rows\_dropped\_by\_watermark}), nhưng vẫn nằm trong bronze và batch tính lại đúng vào đêm đó.
+
+\textbf{4. Vì sao chọn watermark 10 phút?}
+Theo phân phối độ trễ đo được: phần lớn sự kiện trễ dưới 10 phút. Watermark dài hơn làm state lớn hơn; ngắn hơn làm speed lệch nhiều hơn. Phần đuôi rất trễ giao cho batch.
+
+\textbf{5. Cassandra là AP hay CP?}
+Tuỳ từng truy vấn. RF=3, ghi và đọc QUORUM (2 + 2 \textgreater{} 3) thì luôn đọc thấy bản mới nhưng bất khả dụng khi mất 2 node (CP). Đọc ONE thì vẫn phục vụ khi chỉ còn 1 node nhưng có thể đọc bản cũ (AP). Có thí nghiệm \texttt{tests/\allowbreak{}chaos/\allowbreak{}cassandra\_cap.\allowbreak{}sh}.
+
+\textbf{6. Vì sao key Kafka là \texttt{user\_id}?}
+Thứ tự chỉ được đảm bảo trong một partition. Cùng user thì cùng partition nên sự kiện của một phiên đến đúng thứ tự. Đánh đổi: user hoạt động nhiều có thể làm lệch tải, và 6 partition giới hạn song song ở 6 task.
+
+\textbf{7. Vì sao Parquet cho data lake nhưng Avro cho Kafka?}
+Kafka truyền từng bản ghi, cần định dạng dòng, gọn, có lược đồ tiến hoá được (Avro). Phân tích đọc vài cột trên hàng triệu dòng, cần định dạng cột có nén và thống kê min/max để bỏ qua dữ liệu (Parquet). Parquet bằng 25\% dung lượng CSV và quét nhanh hơn 3,1 lần.
+
+\textbf{8. Broadcast join khi nào có hại?}
+Khi bảng ``nhỏ'' không còn nhỏ: driver phải gom rồi gửi bản sao tới mọi executor, gây tràn bộ nhớ và nghẽn mạng. Nhóm chỉ broadcast bảng chiều (sản phẩm, khuyến mãi); join sự kiện với đặc trưng user thì dùng bucketing.
+
+\textbf{9. Bucketing khác partitioning thế nào?}
+Partitioning chia thư mục theo cột ít giá trị (ngày) để bỏ qua thư mục khi lọc. Bucketing băm cột nhiều giá trị (\texttt{user\_key}) vào số file cố định, để hai bảng cùng bucket join không cần shuffle (giảm từ 3 xuống 1 Exchange).
+
+\textbf{10. Vì sao số đo thời gian local chênh nhau rất ít?}
+Dữ liệu mẫu nhỏ nên thời gian khởi động và lập kế hoạch chiếm phần lớn. Vì vậy nhóm đánh giá tối ưu chủ yếu bằng số Exchange và loại join trong physical plan; trên dữ liệu thật, bỏ được một shuffle là bỏ được hàng GB dữ liệu qua mạng.
+
+\textbf{11. MapReduce chậm hơn Spark vì sao? Sao số local lại ngược?}
+MapReduce ghi kết quả trung gian xuống đĩa sau mỗi job; Spark giữ trong RAM và tối ưu cả DAG, khác biệt càng lớn với thuật toán lặp. Local, dữ liệu nhỏ nên pipe Unix nhanh hơn vì Spark mất vài giây khởi động JVM. Kết quả hai bên giống hệt (98.700 cặp, 0 lệch).
+
+\textbf{12. Làm sao biết mô hình gợi ý tốt?}
+Chia train/test theo thời gian (tránh dùng tương lai), đo NDCG@10 và Precision@10, so với baseline ``phổ biến nhất'' trên cùng tập user. Lần đầu ALS thua baseline; nhóm tìm ra nguyên nhân là dữ liệu mẫu thiếu tín hiệu cá nhân hoá (Bài học 8).
+
+\textbf{13. \texttt{user\_id} được bảo vệ thế nào?}
+Từ silver trở đi chỉ còn \texttt{user\_key\ =\allowbreak{}\ SHA-256(\allowbreak{}salt\ \textbar{}\allowbreak{}\textbar{}\allowbreak{}\ user\_id)}. Salt nằm trong Secret; bronze chỉ Spark đọc được (HDFS ACL). Kafka dùng SCRAM và ACL; Cassandra có role chỉ đọc; NetworkPolicy chặn truy cập từ namespace lạ.
+
+\textbf{14. NameNode chết thì sao?}
+HDFS không đọc ghi được; đây là điểm chết đơn lẻ. Nhóm triển khai 1 NameNode vì giới hạn RAM. Giải pháp chuẩn là HA với 2 NameNode active/standby và Quorum Journal Nodes. Metadata nằm trên PVC nên pod khởi động lại không mất dữ liệu.
+
+\textbf{15. Nhân bản RF=3 rồi sao còn cần sao lưu?}
+Nhân bản chống hỏng phần cứng, nhưng lệnh xoá nhầm cũng được nhân bản ngay sang cả 3 bản. Snapshot HDFS, \texttt{nodetool\ snapshot} và \texttt{pg\_dump} chống thao tác nhầm.
+
+\textbf{16. Circuit breaker giúp gì?}
+Khi Cassandra quá tải, không có breaker thì mỗi yêu cầu chờ hết timeout 2 giây, chiếm hết worker và kéo sập cả endpoint không dùng Cassandra. Breaker từ chối ngay, và endpoint gợi ý trả trending từ Redis thay vì lỗi.
+
+\textbf{17. Đối soát Lambda phát hiện được gì?}
+Lần đầu speed dư 1 đơn mua và thiếu 63,51 doanh thu. Nguyên nhân: speed thiếu luật loại đơn giá 0, và phép so tính cả phút cuối chưa đóng cửa sổ. Sửa bằng cách gom luật vào \texttt{shoppulse/\allowbreak{}quality.\allowbreak{}py} và bỏ cửa sổ chưa đóng → khớp 100\%.
+
+\section{13. Thuật ngữ}\label{thuux1eadt-ngux1eef}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Thuật ngữ
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Nghĩa trong dự án
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Bronze / silver / gold & Ba tầng data lake: thô, sạch, tổng hợp \\
+Micro-batch & Lô nhỏ vài giây mà Structured Streaming xử lý mỗi lần \\
+Trigger & Chu kỳ chạy micro-batch \\
+Watermark & Ngưỡng chấp nhận sự kiện trễ (10 phút) \\
+State store & Nơi lưu state streaming (RocksDB trên cụm) \\
+Checkpoint & Thư mục HDFS lưu offset và state để khôi phục \\
+Idempotent & Ghi lại nhiều lần cho cùng kết quả \\
+Exchange & Bước shuffle trong physical plan của Spark \\
+AQE / CBO & Tối ưu lúc chạy / tối ưu theo thống kê bảng \\
+Broadcast join & Gửi bản sao bảng nhỏ tới mọi executor để tránh shuffle \\
+Bucketing & Băm bảng theo khoá vào số file cố định để join không shuffle \\
+Salting & Thêm số ngẫu nhiên vào khoá hot để chia đều tải \\
+ISR & In-sync replicas: các bản sao Kafka đang theo kịp leader \\
+Consumer lag & Số bản ghi Kafka chưa được đọc; đo độ chậm của streaming \\
+RF & Replication factor: số bản sao \\
+RFM & Recency, Frequency, Monetary: chấm điểm khách hàng \\
+NDCG@10 & Thước đo chất lượng xếp hạng top 10 gợi ý \\
+RPO / RTO & Lượng dữ liệu tối đa có thể mất / thời gian khôi phục \\
+HPA & Tự co giãn số pod theo tải \\
+ADR & Architecture Decision Record, ghi lại quyết định kiến trúc \\
+\end{longtable}
+}

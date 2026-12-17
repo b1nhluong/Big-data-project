@@ -1,0 +1,49 @@
+% Hình 2.3 — Exactly-once trong speed layer, vẽ dạng sơ đồ tuần tự (sequence diagram).
+\documentclass[border=4pt]{standalone}
+\input{figstyle}
+\begin{document}
+\begin{tikzpicture}[
+  actor/.style={box=#1, minimum width=2.6cm, minimum height=0.95cm},
+  life/.style={draw=black!35, dashed, line width=0.6pt},
+  msg/.style={arr},
+  lbl/.style={above=0pt, fill=white, inner sep=1.5pt, font=\footnotesize},
+]
+\def\xR{1.4} \def\xK{4.6} \def\xS{8.0} \def\xC{11.5} \def\xT{15.0}
+\def\bot{-10.0}
+
+% ---------- các thành phần ----------
+\node[actor=srcB, fill=srcF] (R) at (\xR,0) {\textbf{Replayer}\\\tr{(producer)}{(producer)}};
+\node[actor=kafB, fill=kafF] (K) at (\xK,0) {\textbf{Kafka}\\\tr{nguồn phát lại được}{replayable source}};
+\node[actor=spdB, fill=spdF] (S) at (\xS,0) {\textbf{Spark driver}\\micro-batch};
+\node[actor=batB, fill=batF] (C) at (\xC,0) {\textbf{Checkpoint}\\\tr{trên HDFS}{on HDFS}};
+\node[actor=srvB, fill=srvF] (T) at (\xT,0) {\textbf{Sink idempotent}\\Cassandra · Redis · file};
+
+\begin{scope}[on background layer]
+  \foreach \x in {\xR,\xK,\xS,\xC,\xT} \draw[life] (\x,-0.5) -- (\x,\bot);
+\end{scope}
+
+% ---------- chạy bình thường ----------
+\draw[msg] (\xR,-1.1) -- (\xK,-1.1) node[lbl, midway] {1.\ \tr{gửi, acks=all}{send, acks=all}};
+\draw[msg] (\xS,-1.9) -- (\xC,-1.9) node[lbl, midway] {2.\ \tr{ghi dải offset}{log offset range} [a, b)};
+\draw[msg] (\xS,-2.7) -- (\xK,-2.7) node[lbl, midway] {3.\ \tr{đọc}{read} [a, b)};
+\draw[msg] (\xS,-3.5) -- (\xT,-3.5) node[lbl, pos=0.75] {4.\ \tr{ghi kết quả (upsert)}{write results (upsert)}};
+\draw[msg] (\xS,-4.3) -- (\xC,-4.3) node[lbl, midway] {5.\ commit batch};
+
+% ---------- khi có sự cố ----------
+\draw[draw=errB, line width=0.6pt, rounded corners=3pt, fill=errF, fill opacity=0.35]
+  (0.1,-5.0) rectangle (16.4,-9.6);
+\node[anchor=north west, fill=errB, text=white, font=\scriptsize\bfseries, inner sep=2.5pt, rounded corners=1.5pt]
+  at (0.1,-5.0) {\tr{SỰ CỐ: driver chết sau bước 4, trước bước 5}{FAILURE: driver dies after step 4, before step 5}};
+
+\node[draw=errB, line width=1pt, cross out, minimum size=3mm, inner sep=0pt] at (\xS,-5.75) {};
+\node[anchor=west, font=\footnotesize, text=errB!80!black] at (\xS+0.3,-5.75)
+  {\tr{Spark Operator khởi động driver mới}{Spark Operator starts a new driver}};
+
+\draw[msg] (\xS,-6.5) -- (\xC,-6.5) node[lbl, midway, fill=errF!35] {6.\ \tr{đọc: [a, b) chưa commit}{read: [a, b) not committed}};
+\draw[msg] (\xS,-7.3) -- (\xK,-7.3) node[lbl, midway, fill=errF!35] {7.\ \tr{đọc lại đúng}{re-read exactly} [a, b)};
+\draw[msg] (\xS,-8.1) -- (\xT,-8.1) node[lbl, pos=0.75, fill=errF!35] {8.\ \tr{ghi lại: ghi đè, không trùng}{write again: overwrite, no duplicates}};
+\draw[msg] (\xS,-8.9) -- (\xC,-8.9) node[lbl, midway, fill=errF!35] {9.\ commit batch};
+
+\node[note, anchor=north] at (8.25,-9.75) {\tr{Kết quả: mỗi sự kiện được tính đúng một lần, dù dải [a, b) được xử lý hai lần.}{Result: every event is counted exactly once, even though the range [a, b) was processed twice.}};
+\end{tikzpicture}
+\end{document}

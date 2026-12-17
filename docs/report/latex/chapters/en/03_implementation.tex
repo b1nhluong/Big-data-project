@@ -1,0 +1,393 @@
+\section{3. Implementation Details}\label{implementation-details}
+
+\subsection{3.1 Source code and documentation}\label{source-code-and-documentation}
+
+The source code is organised by functional layer. Every module starts with a docstring that states its purpose and how to run it.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Table 3.1. Source code structure}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Directory
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Contents
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Python files
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Directory
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Contents
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Python files
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{shoppulse/\allowbreak{}} & Shared library: configuration, SparkSession, schemas, UDF/UDAF, data-quality rules, I/O & 6 \\
+\texttt{ingestion/\allowbreak{}} & Sample generator, CSV → bronze, replayer, fault injection, PostgreSQL/JDBC, Avro schema & 5 \\
+\texttt{batch/\allowbreak{}} & Silver, three gold jobs, tuning experiments, reconciliation, compaction, format benchmark, RDD vs DataFrame, EDA & 10 \\
+\texttt{streaming/\allowbreak{}} & Shared source, five jobs (append, update, complete), sinks, metrics & 8 \\
+\texttt{ml/\allowbreak{}} & Features and six ML/statistics tasks & 7 \\
+\texttt{serving/\allowbreak{}} & FastAPI service (circuit breaker, audit log), gold → Cassandra export, Trino DDL, CQL schema & 8 \\
+\texttt{mapreduce/\allowbreak{}} & Two Hadoop Streaming jobs (mapper, combiner, reducer) and a comparison with Spark & 6 \\
+\texttt{airflow/\allowbreak{}dags/\allowbreak{}} & Nightly batch DAG and SparkApplication template & 1 \\
+\texttt{infra/\allowbreak{}} & Kubernetes manifests, Dockerfiles, k3s scripts & --- \\
+\texttt{tests/\allowbreak{}} & Unit tests, integration tests, chaos scenarios & 14 \\
+\end{longtable}
+
+Documentation lives in \texttt{docs/\allowbreak{}}:
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{runbook.\allowbreak{}md}: step-by-step deployment and operations.
+\item
+  \texttt{data-dictionary.\allowbreak{}md}: every table, every column and the bronze → silver → gold lineage.
+\item
+  \texttt{cassandra-data-model.\allowbreak{}md}: the Cassandra data model.
+\item
+  \texttt{adr/\allowbreak{}0001–0006}: six architecture decision records.
+\item
+  \texttt{eda.\allowbreak{}md}, \texttt{results.\allowbreak{}md}, \texttt{benchmarks.\allowbreak{}md}: data exploration and measurements.
+\item
+  \texttt{plans/\allowbreak{}*.\allowbreak{}txt}: Spark execution plans for the tuning experiments.
+\item
+  \texttt{lessons/\allowbreak{}}: the 11 lessons learned.
+\end{itemize}
+
+\subsection{3.2 Batch processing with Spark}\label{batch-processing-with-spark}
+
+\subsubsection{\texorpdfstring{Silver tier (\texttt{batch/\allowbreak{}silver.\allowbreak{}py})}{Silver tier (batch/silver.py)}}\label{silver-tier-batchsilver.py}
+
+\begin{itemize}
+\tightlist
+\item
+  Every row receives a data-quality error code. Failing rows are quarantined in \texttt{events\_quarantine}, not deleted.
+\item
+  Deduplication by \texttt{event\_id}, including the overlap between the batch and stream paths.
+\item
+  \texttt{user\_id} is hashed with salted SHA-256 into \texttt{user\_key}.
+\item
+  The category string is split into three levels with a pandas UDF.
+\item
+  Promotions are attached with a broadcast join. The promotion calendar is expanded into (category, hour) cells, which turns an expensive range join into a small equi-join.
+\end{itemize}
+
+\subsubsection{Gold tier}\label{gold-tier}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{KPIs} (\texttt{batch/\allowbreak{}gold\_kpis.\allowbreak{}py}): \texttt{ROLLUP} adds an \texttt{all} total row; \texttt{PIVOT} builds the funnel and a 24-hour heatmap; \texttt{UNPIVOT} reshapes it for Superset; window functions give running totals, a 7-day moving average and day-over-day growth.
+\item
+  \textbf{Customers} (\texttt{batch/\allowbreak{}gold\_customers.\allowbreak{}py}): sessions are rebuilt with a \texttt{lag} → new-session flag → cumulative \texttt{sum} chain; RFM scores use a parallel \texttt{approx\allowbreak{}Quantile} instead of \texttt{ntile} over a global window, which would move all data into one partition; a Python UDF assigns segment labels.
+\item
+  \textbf{Products} (\texttt{batch/\allowbreak{}gold\_products.\allowbreak{}py}): top-N with \texttt{row\_number}; a Gini coefficient with a pandas UDAF; co-viewed pairs with higher-order array functions (\texttt{transform}, \texttt{slice}, \texttt{flatten}), avoiding an exploding self-join.
+\end{itemize}
+
+\subsubsection{Mapping to the instructor's Spark requirements}\label{mapping-to-the-instructors-spark-requirements}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\caption{Table 3.2. Mapping of the Spark data-processing requirements}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Requirement
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Implementation in the code
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Requirement
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Implementation in the code
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Window functions and advanced aggregation & \texttt{gold\_customers.\allowbreak{}rebuild\_sessions} (lag, running sum), \texttt{gold\_products.\allowbreak{}top\_products} (row\_number), \texttt{gold\_kpis.\allowbreak{}revenue\_trend}, \texttt{ml/\allowbreak{}timeseries} (rowsBetween) \\
+Pivot and unpivot & \texttt{gold\_kpis.\allowbreak{}funnel} (pivot + unpivot), \texttt{gold\_kpis.\allowbreak{}hourly\_heatmap} \\
+Custom aggregation functions & \texttt{shoppulse/\allowbreak{}udfs.\allowbreak{}gini\_udaf}, \texttt{median\_udaf} (pandas UDAF) \\
+Multi-stage transformations, chained operations & bronze → silver → gold; \texttt{rebuild\_sessions}; \texttt{coview\_pairs} \\
+Custom UDFs for business logic & \texttt{split\_category}, \texttt{price\_bucket} (pandas UDF), \texttt{segment\_label} (Python UDF); compared in \texttt{optimization.\allowbreak{}exp\_udf} \\
+Broadcast join & \texttt{silver.\allowbreak{}enrich} (promotions), \texttt{kpi\_minute.\allowbreak{}transform} (stream-static), \texttt{optimization.\allowbreak{}exp\_join} \\
+Sort-merge join & \texttt{optimization.\allowbreak{}exp\_join} (events × user\_features), \texttt{reconciliation.\allowbreak{}reconcile} \\
+Multiple-join optimisation & \texttt{optimization.\allowbreak{}exp\_multi\_join}: 3-table join, CBO with \texttt{ANALYZE\ TABLE}; two-sided bucketing; salting; AQE skew join \\
+Partition pruning and bucketing & \texttt{event\_date} partitioning on every large table; \texttt{exp\_pruning}; bucketed \texttt{exp\_join} \\
+Caching and persistence & \texttt{exp\_cache} compares 4 storage levels; selective \texttt{.\allowbreak{}cache(\allowbreak{})} in gold and ML \\
+Query optimisation and execution plans & \texttt{docs/\allowbreak{}plans/\allowbreak{}*.\allowbreak{}txt}; \texttt{exp\_aqe} \\
+Structured Streaming, several output modes & append (\texttt{bronze\_sink}), update (\texttt{kpi\_minute}, \texttt{trending}, \texttt{sessions}), complete (\texttt{category\_summary}) \\
+Watermarking and late data & Every stateful job; metric \texttt{rows\_dropped\_by\_watermark} \\
+State management, exactly-once & \texttt{streaming/\allowbreak{}sessions.\allowbreak{}py} (applyInPandasWithState, timeouts, RocksDB); Section 3.3 \\
+Machine learning (MLlib) & \texttt{ml/\allowbreak{}purchase\_propensity.\allowbreak{}py}, \texttt{ml/\allowbreak{}als\_recommender.\allowbreak{}py}, \texttt{ml/\allowbreak{}segmentation.\allowbreak{}py} \\
+Graph processing (GraphFrames) & \texttt{ml/\allowbreak{}product\_graph.\allowbreak{}py} \\
+Statistics, time series & \texttt{ml/\allowbreak{}stats.\allowbreak{}py}, \texttt{ml/\allowbreak{}timeseries.\allowbreak{}py} \\
+\end{longtable}
+
+\subsection{3.3 Stream processing with Structured Streaming}\label{stream-processing-with-structured-streaming}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\caption{Table 3.3. The five speed-layer jobs}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Job
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Technique
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Output mode
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Sink and idempotence
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Job
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Technique
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Output mode
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Sink and idempotence
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{bronze\_sink} & Raw write, partitioned by day & append & File sink with a \texttt{\_spark\_metadata} log: readers only see files of committed batches \\
+\texttt{kpi\_minute} & 10-minute watermark, \texttt{drop\allowbreak{}Duplicates\allowbreak{}Within\allowbreak{}Watermark}, stream-static join, 1-minute tumbling windows & update & Cassandra upsert on \texttt{(\allowbreak{}day,\allowbreak{}\ cat\_l1,\allowbreak{}\ window\_start)} \\
+\texttt{trending} & 10-minute sliding windows with a 1-minute slide, top-K & update & Redis: write to a temporary key, then atomic \texttt{RENAME} \\
+\texttt{sessions} & \texttt{apply\allowbreak{}In\allowbreak{}Pandas\allowbreak{}With\allowbreak{}State}, 30-minute event-time timeout, RocksDB state store & update & Cassandra by \texttt{session\_id}; alerts carry a deterministic \texttt{alert\_id} so consumers can deduplicate \\
+\texttt{category\_summary} & Running totals over about 15 top-level categories & complete & Cassandra upsert by \texttt{cat\_l1} \\
+\end{longtable}
+
+The \texttt{sessions} job is a per-session state machine. Its state holds counters per event type, the list of viewed products (at most 300) and a bot flag. It emits three kinds of signal:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Abandoned cart:} a session added to cart but made no purchase within 30 minutes.
+\item
+  \textbf{Bot:} an abnormal action rate.
+\item
+  \textbf{Purchase score:} computed by the GBT model trained in the batch layer, using the shared feature function in \texttt{ml/\allowbreak{}features.\allowbreak{}py}.
+\end{itemize}
+
+The state function is a pure Python function (\texttt{make\_state\_func}), so it can be unit-tested without starting Kafka.
+
+\subsection{3.4 Advanced analytics}\label{advanced-analytics}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Table 3.4. The six advanced analytics tasks}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Task
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Implementation
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Evaluation
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Task
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Implementation
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Evaluation
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Purchase prediction & Pipeline StringIndexer → OneHotEncoder → VectorAssembler → GBT, compared with logistic regression; class weights; time-based train/test split & AUC-ROC, AUC-PR, precision, recall \\
+Recommendation & Implicit ALS (confidence = log1p of summed behaviour weights); already-seen products removed & Precision, NDCG, MAP, Recall@10 against a ``most popular'' baseline \\
+Customer segmentation & KMeans on standardised log-RFM; k chosen by silhouette & Silhouette, cluster profiles \\
+Product graph & GraphFrames: PageRank, label propagation, connected components; a hand-written PageRank for comparison & Central products, number of communities \\
+Time series & 7-day moving average, 14-day z-score, Holt with weekly seasonality, run per category in parallel with \texttt{apply\allowbreak{}In\allowbreak{}Pandas} & Backtest WAPE against seasonal naive \\
+Statistics & Pearson and Spearman correlation, \texttt{approx\allowbreak{}Quantile}, chi-square test & p-values \\
+\end{longtable}
+
+\subsection{3.5 Environment-specific configuration}\label{environment-specific-configuration}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{\texttt{conf/\allowbreak{}shoppulse.\allowbreak{}yaml}} has two profiles. The \texttt{local} profile reads files and writes Parquet on one machine. The \texttt{k8s} profile uses Kafka, HDFS and Cassandra through in-cluster CoreDNS names (for example \texttt{hdfs-namenode.\allowbreak{}storage.\allowbreak{}svc.\allowbreak{}cluster.\allowbreak{}local:8020}). Every key can be overridden by a \texttt{SHOPPULSE\_*} environment variable.
+\item
+  \textbf{Secrets} (Kafka, Cassandra and PostgreSQL passwords, the PII hashing salt) live in the Kubernetes Secret \texttt{shoppulse-secrets}. The repository only contains the template \texttt{secrets.\allowbreak{}example.\allowbreak{}yaml}.
+\item
+  \textbf{Pinned images}: \texttt{infra/\allowbreak{}docker/\allowbreak{}spark} (Spark 3.5.7, Java 17, with the Kafka, Avro, Cassandra, GraphFrames and PostgreSQL JARs downloaded at build time), plus images for the API, the replayer, Hive Metastore and Hadoop.
+\item
+  \textbf{Tool versions}: Python 3.11 and Java 17. Java 21 and later break the pandas UDFs of Spark 3.5.
+\end{itemize}
+
+\subsection{3.6 Deployment strategy}\label{deployment-strategy}
+
+\begin{figure}
+\centering
+\includegraphics[width=1\linewidth,height=\textheight,keepaspectratio,alt={Figure 3.1. Deployment layout on the k3s cluster}]{fig_k8s_en.pdf}
+\caption{Figure 3.1. Deployment layout on the k3s cluster}
+\end{figure}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Cluster}: k3s on 2--3 laptops joined over Tailscale, with kind on one machine as a fallback. There are 5 namespaces: \texttt{kafka}, \texttt{storage}, \texttt{compute}, \texttt{serving}, \texttt{monitoring}. A default-deny ingress NetworkPolicy protects the data namespaces. The \texttt{compute} namespace has a ResourceQuota.
+\item
+  \textbf{Build order} (Makefile):
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \tightlist
+  \item
+    \texttt{make\ k8s-core}: Kafka, HDFS, Cassandra, Redis, PostgreSQL, backup CronJob.
+  \item
+    \texttt{make\ k8s-compute}: Spark Operator, Hive Metastore, Trino, Airflow.
+  \item
+    \texttt{make\ k8s-monitoring}: Prometheus, Grafana, Loki, Promtail, alert rules, dashboards.
+  \item
+    \texttt{make\ k8s-serving}: the API and Superset.
+  \end{enumerate}
+\item
+  \textbf{Jobs}: streaming jobs are \texttt{Spark\allowbreak{}Application} resources with \texttt{restart\allowbreak{}Policy:\ Always}. Batch jobs are created by Airflow from the template \texttt{airflow/\allowbreak{}dags/\allowbreak{}templates/\allowbreak{}spark\_batch.\allowbreak{}yaml}, with dynamic allocation.
+\item
+  \textbf{Hardware fault tolerance}: anti-affinity between Kafka brokers, between DataNodes and between Cassandra nodes, so losing one laptop loses no data.
+\item
+  \textbf{Scaling}: the API has a HorizontalPodAutoscaler from 2 to 6 pods when CPU exceeds 60\%.
+\end{itemize}
+
+\subsection{3.7 Monitoring setup}\label{monitoring-setup}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Metrics}: the listener \texttt{streaming/\allowbreak{}metrics.\allowbreak{}py} exports 9 metrics per streaming query: input rate, processing rate, micro-batch duration, state rows and memory, rows dropped by the watermark, watermark delay and \texttt{batch\_id}. A Kafka exporter measures consumer lag. A JMX exporter tracks under-replicated partitions. The API exports a latency histogram and the circuit-breaker state.
+\item
+  \textbf{Alerts}: 8 Prometheus rules: high consumer lag, slow micro-batches, stalled streams, dropped late events, under-replicated partitions, frequently restarting pods, API p95 latency above 250 ms, and an open circuit breaker.
+\item
+  \textbf{Dashboards}: 2 Grafana dashboards generated from code (\texttt{dashboards/\allowbreak{}grafana/\allowbreak{}build.\allowbreak{}py}) and business dashboards in Superset.
+\item
+  \textbf{Log aggregation}: one-line JSON logs (\texttt{LOG\_FORMAT=\allowbreak{}json}) collected by Promtail, stored in Loki for 7 days and searched in Grafana. The API adds an \texttt{X-Request-ID} to every request and writes an audit log that never contains the raw \texttt{user\_id}.
+\item
+  \textbf{Backups}: a CronJob at 03:00 UTC every day runs \texttt{pg\_dump} for PostgreSQL and the Metastore, takes HDFS snapshots of \texttt{gold} and \texttt{models}, and runs \texttt{nodetool\ snapshot} on all 3 Cassandra nodes.
+\end{itemize}
+
+\subsection{3.8 Testing}\label{testing}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{42 automated tests} run on CI (GitHub Actions, Java 17, local Spark):
+
+  \begin{itemize}
+  \tightlist
+  \item
+    40 unit tests: schemas, UDFs, fault injection, data-quality rules, gold tables, the sessionisation state machine, MapReduce, the API, the circuit breaker, the audit log, configuration.
+  \item
+    2 integration tests: the CSV → gold pipeline, and exactly-once streaming over 3 runs covering all 3 output modes.
+  \end{itemize}
+\item
+  \textbf{Lint} with the CI rules (\texttt{ruff\ -\/\allowbreak{}-select\ F,\allowbreak{}E9}): 0 errors.
+\item
+  \textbf{Chaos}: 4 cluster scenarios in \texttt{tests/\allowbreak{}chaos/\allowbreak{}}: stop one Kafka broker, kill a streaming driver, stop one DataNode, stop 2 of 3 Cassandra nodes.
+\item
+  \textbf{Load}: a Locust scenario for the API (\texttt{benchmarks/\allowbreak{}locustfile.\allowbreak{}py}).
+\end{itemize}
+
+\subsection{3.9 Experimental results}\label{experimental-results}
+
+\subsubsection{Local results}\label{local-results}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\caption{Table 3.5. Local results (median of 3 runs, 299,620-row sample unless stated otherwise)}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Item
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Result
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Item
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Result
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Data quality (bronze → silver) & 300,900 rows in, 299,620 rows out; 1,262 duplicates removed; 18 zero-price purchases quarantined; 6.56\% of events matched a promotion \\
+Lambda reconciliation & Speed matches batch \textbf{100\%} on views (52,600) and purchases (2,228); revenue error \textbf{0.0\%}, with 1\% duplicates and 2\% events up to 15 minutes late \\
+Exactly-once & 3 streaming runs with 5\% duplicates: 0 lost, 0 double-counted, in all 3 output modes \\
+Two-table join & Sort-merge 1.12 s (3 Exchanges); broadcast 0.50 s (2.3× faster); bucketed 0.54 s (only 1 Exchange) \\
+Three-table join & Naive 0.116 s (5 Exchanges); early pruning + broadcast 0.096 s (3 Exchanges); CBO 0.100 s (3 Exchanges) \\
+UDFs & Python UDF 1.33 s; pandas UDF 0.69 s; native expression 0.26 s (5.1× faster) \\
+AQE (200 shuffle partitions) & Off 1.05 s; on 0.27 s (3.9× faster) \\
+Caching (3 reusing queries) & No cache 0.68 s; MEMORY\_AND\_DISK 0.35 s \\
+RDD vs DataFrame & 4.19 s vs 1.40 s (DataFrame 3.0× faster) \\
+Storage formats & Parquet Snappy is 25\% of the CSV size and scans 3.1× faster; ORC Zlib 16\% \\
+Parquet layout (real REES46, 6,395,377 rows) & 567.1 MB → 242.4 MB (\textbf{−57.3\%}); session queries 2.2× faster \\
+MapReduce vs Spark & Same 98,700 product pairs, 0 mismatches \\
+ML (sample data) & GBT AUC-ROC 0.929 (logistic regression 0.918); ALS NDCG@10 0.162 vs baseline 0.137; KMeans k=6, silhouette 0.527; Holt WAPE 0.72 vs seasonal naive 0.97 \\
+\end{longtable}
+
+On small data the time difference between join strategies is only tens of milliseconds. The group therefore evaluates tuning mainly by \textbf{the number of Exchange (shuffle) steps and the join type in the physical plan}. Removing a shuffle pays off many times more when hundreds of millions of rows cross a real network.
+
+\subsubsection{Cluster results}\label{cluster-results}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\caption{Table 3.6. Measurements on the k3s cluster (filled in after the week-11 run)}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Item
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Result
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Item
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Result
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Cluster configuration (nodes, CPU/RAM per node) & \textbf{{[}To be measured on the cluster{]}} \\
+Run time on all 285 million events, per step (load, silver, gold, ML) & \textbf{{[}To be measured on the cluster{]}} \\
+Strong scaling: 1/2/4 executors on the same data & \textbf{{[}To be measured on the cluster{]}} \\
+Weak scaling: 1 month/1 executor, 2 months/2 executors, 4 months/4 executors & \textbf{{[}To be measured on the cluster{]}} \\
+Speed-layer throughput and consumer lag at 60× replay & \textbf{{[}To be measured on the cluster{]}} \\
+API under Locust with 50/200/500 users: p95 and number of HPA pods & \textbf{{[}To be measured on the cluster{]}} \\
+4 chaos scenarios: recovery time, records lost or duplicated & \textbf{{[}To be measured on the cluster{]}} \\
+\end{longtable}
+

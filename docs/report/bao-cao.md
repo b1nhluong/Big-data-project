@@ -1,332 +1,329 @@
-# BÁO CÁO BÀI TẬP LỚN — LƯU TRỮ VÀ XỬ LÝ DỮ LIỆU LỚN (IT4931)
+# ShopPulse: báo cáo kỹ thuật IT4931 (2026.1)
 
-**Đề tài:** ShopPulse — Nền tảng phân tích hành vi khách hàng và gợi ý sản phẩm thời gian thực cho sàn thương mại điện tử theo kiến trúc Lambda trên Kubernetes
+**Nhóm:** 5 thành viên · **Giảng viên:** TS. Trần Việt Trung · **Trạng thái:** báo cáo chờ bổ sung số liệu và minh chứng k3s.
 
-**Nhóm:** TV1 · TV2 · TV3 · TV4 · TV5 (điền họ tên, MSSV) · **Giảng viên:** TS. Trần Việt Trung · **Học kỳ:** 2026.1
+## 1. Bài toán và phạm vi
 
-> Bản nháp này đã có sẵn nội dung các phần thiết kế và hiện thực. Mọi số liệu đánh dấu
-> _(local)_ được đo trên dữ liệu mẫu 300 nghìn sự kiện bằng `make local-pipeline`. Trước khi
-> nộp, thay bằng số đo trên cụm với dữ liệu thật (tuần 9–11) và sinh lại `docs/results.md`.
+ShopPulse xử lý sự kiện xem, thêm giỏ và mua của sàn thương mại điện tử. Tầng nhanh cung cấp KPI theo phút; tầng batch làm sạch, tổng hợp dài hạn và chuẩn bị dữ liệu phân tích. Câu hỏi chính của lần kiểm chứng đầu là: **cùng một tập sự kiện, batch và stream có khớp theo từng cửa sổ một phút UTC sau khi áp cùng quy tắc chất lượng và khử trùng không?** Các bài toán gợi ý sản phẩm, cảnh báo bỏ giỏ, bot và dự báo thuộc thiết kế mở rộng; mỗi kết luận cần bằng chứng riêng.
 
----
+| Đặc trưng | Phạm vi và hệ quả |
+|---|---|
+| Volume | Hai tháng REES46 đã đo tại máy local có 109.950.743 dòng bronze. Chọn Spark và Parquet; HDFS cho triển khai phân tán. |
+| Velocity | Phát lại lịch sử theo nhịp có điều khiển. Tua ×60 là tham số phát, không phải thông lượng đã đo. |
+| Variety | CSV, JSON Kafka, Parquet trong data lake; lịch khuyến mãi là dữ liệu nhóm sinh, không có trong REES46. |
+| Veracity | EDA mẫu 1% của hai tháng thật: 32,23% thiếu danh mục, 13,92% thiếu brand. Dữ liệu tổng hợp và thật khác phân bố. |
+| Value | KPI xem, thêm giỏ, mua, doanh thu; kết quả gợi ý, cảnh báo và phân khúc chưa được dùng để khẳng định tác động kinh doanh. |
 
-## 1. Đặt vấn đề
-
-### 1.1 Bối cảnh
-
-Các sàn thương mại điện tử như Shopee, Tiki hay Lazada ghi nhận hàng trăm triệu lượt tương tác mỗi ngày. Giá trị của dữ liệu này giảm rất nhanh theo thời gian: một phiên bỏ giỏ chỉ đáng gửi voucher nhắc trong vài chục phút, và "sản phẩm đang hot" chỉ đúng trong vài phút. Mặt khác, báo cáo tài chính, phân khúc khách hàng và mô hình gợi ý lại cần tính chính xác trên toàn bộ lịch sử. Nhu cầu vừa nhanh vừa đúng này chính là bài toán mà kiến trúc Lambda (slide chương 9) được thiết kế để giải.
-
-### 1.2 Câu hỏi nghiệp vụ
-
-| # | Câu hỏi | Lớp | Người dùng |
-|---|---|---|---|
-| Q1 | Mỗi phút có bao nhiêu lượt xem, thêm giỏ, mua; doanh thu và tỉ lệ chuyển đổi theo danh mục là bao nhiêu? | Speed | Vận hành flash sale |
-| Q2 | Sản phẩm nào hot trong 10 phút gần nhất? | Speed | Trang chủ |
-| Q3 | Phiên nào bỏ giỏ (thêm giỏ nhưng 30 phút không mua)? | Speed | Marketing (remarketing) |
-| Q4 | Tài khoản nào có hành vi giống bot? | Speed | Chống gian lận, chống cào giá |
-| Q5 | Phiên đang mở có xác suất mua bao nhiêu? | Speed + ML | CSKH |
-| Q6 | Nên gợi ý gì cho từng khách; sản phẩm nào hay được xem cùng nhau? | Batch + ML + Graph | Cá nhân hoá |
-| Q7 | Khách hàng chia thành những phân khúc nào; phễu rơi ở đâu; khuyến mãi có hiệu quả không? | Batch | CRM, ban giám đốc |
-| Q8 | Doanh thu từng danh mục những ngày tới dự báo bao nhiêu; ngày nào bất thường? | Batch + time series | Kế hoạch kho, tài chính |
-
-### 1.3 Dữ liệu
-
-| Nguồn | Mô tả | Kiểu |
-|---|---|---|
-| REES46 eCommerce behavior ([Kaggle](https://www.kaggle.com/datasets/mkechinov/ecommerce-behavior-data-from-multi-category-store), [REES46](https://rees46.com/en/datasets)) | 285 triệu sự kiện, 10/2019–4/2020, 9 cột: `event_time, event_type, product_id, category_id, category_code, brand, price, user_id, user_session` | Bán cấu trúc (CSV → Avro/JSON → Parquet) |
-| Lịch khuyến mãi | Chiến dịch flash sale theo danh mục và khung giờ, do nhóm sinh (`ingestion/promotions.py`) | Quan hệ (PostgreSQL) |
-| Luồng realtime | Replayer phát lại REES46 theo nhịp thời gian thật, có bơm lỗi có kiểm soát | Luồng sự kiện (Kafka) |
-
-### 1.4 Vì sao đây là bài toán Big Data (5V)
-
-| V | Biểu hiện | Hệ quả thiết kế |
-|---|---|---|
-| Volume | 109.950.743 sự kiện, CSV 13,7 GB, Parquet 8,6 GB, 61 ngày (tháng 10–11/2019) | Không thể xử lý bằng pandas trên một máy 16 GB → Spark + HDFS, định dạng cột nén |
-| Velocity | Tháng 11/2019 trung bình 67,5 triệu / 30 ngày ≈ 26 sự kiện/giây; phát lại ×60 ≈ 1.560/giây; flash sale ×10 ≈ 15.600/giây | Kafka để đệm và tách nguồn khỏi bên xử lý; Structured Streaming micro-batch |
-| Variety | Sự kiện bán cấu trúc, danh mục phân cấp, bảng quan hệ, đồ thị sản phẩm, mô hình ML | Nhiều mô hình lưu trữ: HDFS/Parquet, Cassandra (column family), Redis (key-value), đồ thị |
-| Veracity | Khoảng 32% thiếu `category_code`, 17% thiếu `brand`, đơn mua giá 0, bản ghi trùng, bot, sự kiện đến trễ _(local, [docs/eda.md](../eda.md))_ | Tầng silver với luật chất lượng dữ liệu dùng chung cho cả batch và stream; watermark; khử trùng theo `event_id` |
-| Value | 8 câu hỏi trên, mỗi câu có dashboard hoặc API | Serving layer: Trino, Superset, Grafana, FastAPI |
-
-### 1.5 Phạm vi và giới hạn
-
-- Dữ liệu là của một sàn nước ngoài giai đoạn 2019–2020. Kết luận nghiệp vụ chỉ mang tính minh hoạ.
-- Luồng realtime được phát lại từ dữ liệu lịch sử. Bù lại, nhóm biết trước "sự thật" nên đo được chính xác sai lệch của speed layer, và bơm lỗi có kiểm soát để kiểm thử.
-- Cụm chạy trên 2–3 laptop nối qua Tailscale. Số đo hiệu năng mang tính tương đối, dùng để so sánh các phương án với nhau.
-- Không dùng Kerberos và TLS nội bộ vì vượt phạm vi môn học. Các biện pháp bảo mật đã áp dụng được trình bày ở lesson 10.
-
----
+REES46 là dữ liệu lịch sử của một sàn ngoài Việt Nam. Tỷ lệ sự kiện mua không phải tỷ lệ khách hoặc phiên chuyển đổi. Không công khai bản ghi định danh, Secret, hay thông tin truy cập cụm trong hồ sơ nộp.
 
 ## 2. Kiến trúc và thiết kế
 
-### 2.1 Tổng quan: kiến trúc Lambda trên Kubernetes
+**Luồng đối chứng:** cùng một CSV nhỏ → Spark batch → bronze/silver/gold; Kafka nhận phát lại CSV → Spark Structured Streaming → bronze và KPI phút. Đồng hồ gửi có thể tua nhanh; event-time và event ID giữ nguyên. Kết quả được đối chiếu theo tập sự kiện và khóa (ngày UTC, danh mục, phút) chứ không so KPI ngày với KPI phút.
 
-```mermaid
-flowchart TB
-  subgraph Ingestion
-    R[Replayer + bơm lỗi] -->|JSON/Avro, key=user_id, acks=all| K[[Kafka: shoppulse.events<br/>6 partition, RF=3]]
-    CSV[CSV lịch sử] --> BR
-    PG[(PostgreSQL)] -->|JDBC song song| SIL
-  end
-  subgraph Speed[Speed layer — Spark Structured Streaming]
-    K --> S1[bronze_sink]
-    K --> S2[kpi_minute<br/>tumbling 1′, watermark 10′]
-    K --> S3[trending<br/>sliding 10′/1′]
-    K --> S4[sessions<br/>stateful + timeout 30′ + ML]
-  end
-  subgraph Batch[Batch layer — Spark + Airflow]
-    S1 --> BR[(bronze)]
-    BR --> SIL[(silver)] --> GOLD[(gold)]
-    GOLD --> ML[MLlib · GraphFrames · time series]
-    GOLD --> REC[đối soát speed vs batch]
-  end
-  subgraph Serving[Serving layer]
-    S2 & S4 --> CAS[(Cassandra)]
-    S3 --> RED[(Redis)]
-    S4 -->|alerts| K2[[Kafka: shoppulse.alerts]]
-    ML --> CAS
-    GOLD --> TR[Trino: view Lambda]
-    CAS --> TR
-    TR --> SUP[Superset]
-    CAS & RED --> API[FastAPI]
-    CAS --> GRA[Grafana]
-  end
-```
-
-Các nguyên tắc thiết kế:
-
-1. **Bronze bất biến.** Dữ liệu gốc không bao giờ bị sửa (ngữ nghĩa *immutable-shared-files*, slide 3.1). Mọi lỗi logic đều sửa được bằng cách chạy lại batch từ bronze. Đây là lợi thế cốt lõi của Lambda.
-2. **Một định nghĩa, hai lớp.** Luật chất lượng dữ liệu (`shoppulse/quality.py`), `event_id` (`shoppulse/schemas.py`) và đặc trưng ML (`ml/features.py`) được dùng chung cho batch và stream, nhờ vậy hai lớp cho cùng kết quả (kiểm chứng ở § 4.1).
-3. **Idempotent ở mọi nơi ghi.** Ghi lại một lần nữa không làm sai kết quả: bronze dùng file sink có log, Cassandra upsert theo khoá chính, Redis ghi đè, silver/gold ghi đè theo partition.
-4. **Cấu hình theo profile.** Cùng một mã chạy ở `local` (file, Parquet) và `k8s` (Kafka, HDFS, Cassandra) — `conf/shoppulse.yaml`.
-
-### 2.2 Thành phần và vai trò
-
-| Thành phần | Công nghệ | Vai trò | Liên hệ slide |
-|---|---|---|---|
-| Message queue | Kafka 4.0 (KRaft) qua Strimzi, 3 broker | Đệm và tách rời nguồn/đích, cho phép phát lại 7 ngày | Ch.5 |
-| Lưu trữ phân tán | HDFS 3.4 (1 NameNode, 3 DataNode), Parquet + Snappy | Data lake bronze/silver/gold | Ch.3 |
-| Xử lý batch | Spark 3.5.7 (PySpark) trên K8s qua Spark Operator | Làm sạch, tổng hợp, ML | Ch.7, 10 |
-| Xử lý stream | Spark Structured Streaming | KPI, trending, sessionization, chấm điểm | Ch.8 |
-| NoSQL | Cassandra 4.1 (3 node, RF=3), Redis 7 | Serving realtime, top-K | Ch.4.1–4.3 |
-| SQL engine | Trino (Presto) + Hive Metastore | Truy vấn liên nguồn, view Lambda | Ch.4.6, Ch.2 |
-| Điều phối | Airflow 2.10 (KubernetesExecutor) | DAG batch hằng đêm | Ch.2 (Oozie) |
-| Hiển thị | Superset, Grafana, FastAPI | Dashboard kinh doanh, vận hành, API | — |
-| Giám sát | Prometheus, Grafana, Kafka exporter | Lag, thông lượng, độ trễ, cảnh báo | — |
-| Hạ tầng | k3s nhiều node (Tailscale), Helm | Yêu cầu Kubernetes của giảng viên | Ch.2 (YARN) |
-
-Lý do chọn từng công nghệ được ghi trong các ADR: [0001 Lambda/Kappa](../adr/0001-lambda-vs-kappa.md) · [0002 Kubernetes](../adr/0002-kubernetes.md) · [0003 Cassandra](../adr/0003-cassandra.md) · [0004 HDFS](../adr/0004-hdfs.md) · [0005 định dạng](../adr/0005-file-formats.md) · [0006 Spark 3.5](../adr/0006-spark-version.md).
-
-### 2.3 Luồng dữ liệu của một sự kiện
-
-```mermaid
-sequenceDiagram
-  participant R as Replayer
-  participant K as Kafka
-  participant S as Spark Streaming
-  participant H as HDFS
-  participant C as Cassandra
-  participant B as Spark batch (đêm)
-  R->>K: produce(key=user_id, acks=all)
-  K-->>R: ack sau khi ≥ 2 ISR ghi
-  S->>K: đọc offset [a,b) (ghi vào checkpoint trước)
-  S->>H: bronze: file + _spark_metadata (commit)
-  S->>C: upsert kpi_minute / live_sessions / alerts
-  Note over S: crash? -> chạy lại đúng [a,b), sink idempotent
-  B->>H: bronze -> silver -> gold (ghi đè partition)
-  B->>C: recs_by_user, also_viewed, customer_profile
-  B->>H: reconciliation (speed vs batch)
-```
-
-### 2.4 Thiết kế data lake
-
-| Tầng | Bảng | Partition | Ghi chú |
-|---|---|---|---|
-| bronze | `events_batch`, `events_stream` | `event_date` | Giữ nguyên dữ liệu gốc + `event_id`. Chứa `user_id` gốc nên chỉ Spark được đọc (HDFS ACL) |
-| silver | `events`, `events_quarantine`, `dim_product`, `dim_user`, `dim_promotion` | `event_date` | Đã làm sạch, khử trùng, băm `user_id` → `user_key`, làm giàu danh mục/giá/khuyến mãi |
-| gold | 20 bảng tổng hợp và kết quả ML (xem [data dictionary](../data-dictionary.md)) | theo ngày nếu lớn | Nguồn cho Trino, Superset, Cassandra |
-
-### 2.5 Thiết kế Kafka
-
-- Topic `shoppulse.events` có 6 partition (= số task đọc song song tối đa) và RF=3, `min.insync.replicas=2`. Producer dùng `acks=all` và idempotent, nên chịu được mất 1 broker mà không mất bản ghi đã commit.
-- Key là `user_id`: mọi sự kiện của một người dùng vào cùng partition, giữ thứ tự theo user (thứ tự chỉ được đảm bảo trong partition — slide 5).
-- 3 consumer group độc lập (`shoppulse-bronze`, `shoppulse-kpi`, `shoppulse-sessions`…): mỗi group giữ offset riêng, tương đương 3 subscriber.
-- `shoppulse.products` là topic compacted, chỉ giữ bản ghi mới nhất cho mỗi sản phẩm.
-- Bảo mật: SCRAM-SHA-512 và ACL tối thiểu cho từng người dùng (`infra/k8s/kafka/users.yaml`).
-
-### 2.6 Thiết kế Cassandra
-
-Các bảng được thiết kế theo nguyên tắc query-first: mỗi bảng phục vụ một truy vấn, và mỗi truy vấn chỉ chạm một partition. RF=3; ghi `LOCAL_QUORUM` (W=2); đọc dashboard dùng `ONE`, đọc cần chính xác dùng `LOCAL_QUORUM` (R=2, R+W>N). Chi tiết: [docs/cassandra-data-model.md](../cassandra-data-model.md).
-
----
-
-## 3. Chi tiết hiện thực
-
-### 3.1 Mã nguồn
-
-| Thư mục | Nội dung | Số file Python |
+| Thành phần | Vai trò | Trạng thái minh chứng |
 |---|---|---|
-| `shoppulse/` | config, SparkSession, schema, UDF/UDAF, luật chất lượng dữ liệu, I/O | 6 |
-| `ingestion/` | sinh dữ liệu mẫu, CSV→bronze, replayer, bơm lỗi, PostgreSQL/JDBC | 5 |
-| `batch/` | silver, 3 job gold, tối ưu, đối soát, gom file nhỏ, benchmark định dạng, RDD vs DF, EDA | 10 |
-| `streaming/` | nguồn chung, 4 job, sink, metric | 7 |
-| `ml/` | đặc trưng, 6 mô hình/phân tích | 7 |
-| `serving/`, `mapreduce/`, `airflow/` | API, export, Trino DDL; Hadoop Streaming; DAG | 10 |
+| Spark batch + Structured Streaming | CSV → Parquet, DQ, tổng hợp ngày; bronze append, KPI phút update và watermark | Đã kiểm thử local; chạy qua Kafka/HDFS trên k3s chưa đo. |
+| Kafka + HDFS trên k3s | Nguồn có thể phát lại, checkpoint, lớp dữ liệu phân tán | Có mã và manifest; chạy cụm thật, replica/placement chưa xác nhận. |
+| Tầng phục vụ, NoSQL và hiển thị | Cassandra/Redis, Trino, dashboard/API | Theo thiết kế và mã trong cây nộp; chưa nghiệm thu đầu-cuối trên cụm. Smoke A+B lưu KPI Parquet trên HDFS, không thay cho kiểm tra Cassandra. |
+| Phân tích nâng cao | MLlib, GraphFrames, thống kê, chuỗi thời gian | Có mã và số đo minh họa local; chưa có kết quả tái chạy trên dữ liệu thật của cấu hình nộp. |
 
-### 3.2 Batch layer
+Các ADR trong `docs/adr/` ghi lý do chọn Lambda, Kubernetes, Cassandra, HDFS, định dạng và Spark. Sơ đồ luồng thiết kế nằm trong README; các thành phần mở rộng không đồng nghĩa đã chạy cùng nhau.
 
-- **Silver** (`batch/silver.py`): gắn mã lỗi DQ → cách ly vào `events_quarantine`, khử trùng theo `event_id`, băm PII bằng SHA-256 có salt, tách danh mục 3 cấp bằng pandas UDF, gắn khuyến mãi bằng broadcast join. Lịch khuyến mãi được "trải" thành các ô (danh mục, giờ) để biến range join thành equi-join nhỏ.
-- **Gold KPI** (`batch/gold_kpis.py`): `ROLLUP` sinh thêm dòng `all`; `PIVOT` phễu và heatmap 24 giờ; `UNPIVOT` cho Superset; window lũy kế, MA7 và tăng trưởng theo ngày.
-- **Gold khách hàng** (`batch/gold_customers.py`): tái dựng phiên bằng chuỗi `lag → cờ phiên mới → sum lũy kế`; RFM chấm điểm bằng `approxQuantile` (song song) thay vì `ntile` trên cửa sổ toàn cục (dồn về 1 partition); Python UDF gán nhãn phân khúc.
-- **Gold sản phẩm** (`batch/gold_products.py`): top-N bằng `row_number`; hệ số Gini bằng pandas UDAF; cặp sản phẩm xem cùng phiên sinh bằng hàm bậc cao trên mảng, tránh self-join bùng nổ.
+![Kiến trúc đích; không phải sơ đồ triển khai đã nghiệm thu](latex/figures/fig_architecture_vi.pdf)
 
-### 3.3 Speed layer và exactly-once
+## 3. Hiện thực, kiểm tra và kết quả
 
-Exactly-once end-to-end = **nguồn phát lại được** (offset Kafka) + **checkpoint/WAL** (offset và state trên HDFS) + **sink idempotent** (slide chương 8):
+### 3.1 Cách tái lập
 
-| Job | Kỹ thuật | Sink và cách đảm bảo idempotent |
-|---|---|---|
-| `bronze_sink` | append, partition ngày | File sink có log `_spark_metadata`: chỉ file của batch đã commit mới hiện ra với người đọc |
-| `kpi_minute` | watermark 10′, `dropDuplicatesWithinWatermark`, stream-static join, cửa sổ tumbling, update mode | Cassandra upsert theo `(day, cat_l1, window_start)` |
-| `trending` | cửa sổ trượt 10′/1′, top-K | Redis: ghi khoá tạm rồi `RENAME` (nguyên tử) |
-| `sessions` | `applyInPandasWithState`, timeout theo event-time, RocksDB state store | Cassandra theo `session_id`; alert có `alert_id` tất định để bên nhận khử trùng |
+Chuẩn bị Python 3.11 cho cả driver lẫn worker và Java 17. Chạy theo `docs/runbook.md` trong thư mục nộp; không cần tải mã từ kho khác. Mỗi lần thử cần đóng dấu phiên bản mã hoặc SHA-256 snapshot, image ID/digest, phiên bản chart, profile, SHA-256 dữ liệu, khoảng thời gian UTC và môi trường cụm. Không dùng chung thư mục output, lake cũ hay checkpoint để suy luận kết quả đối chứng mới.
 
-Kiểm chứng: `tests/integration/test_streaming_exactly_once.py` bơm 5% bản ghi trùng, chạy streaming 3 lần (lần 2 có thêm dữ liệu, lần 3 không có gì mới). Kết quả khớp tuyệt đối với tính toán độc lập bằng pandas.
+Các kỹ thuật Spark được gắn với bằng chứng riêng: window/pivot/unpivot ở các job gold; pandas UDF/UDAF ở schema nghiệp vụ và Gini; join/bucketing/cache/AQE ở benchmark và execution plan; các output mode/watermark qua test streaming; MLlib, GraphFrames và time series qua các module `ml/`. Có mã hoặc plan local không thay cho số đo trên k3s.
 
-### 3.4 Phân tích nâng cao
+### 3.2 Dữ liệu tổng hợp, local (số đo kỹ thuật, không ngoại suy)
 
-| Bài toán | Hiện thực | Đánh giá |
-|---|---|---|
-| Dự đoán mua | Pipeline StringIndexer → OneHotEncoder → VectorAssembler → GBT (so với Logistic Regression), trọng số lớp, chia train/test theo thời gian | AUC-ROC, AUC-PR, precision/recall |
-| Gợi ý | ALS implicit (confidence = log1p Σ trọng số hành vi), loại sản phẩm đã xem | Precision/NDCG/MAP/Recall@10 so với baseline phổ biến |
-| Phân khúc | KMeans trên log-RFM chuẩn hoá, chọn k theo silhouette | Silhouette, hồ sơ cụm |
-| Đồ thị | GraphFrames: PageRank, label propagation, connected components; PageRank tự cài để so sánh | Top sản phẩm trung tâm, số cộng đồng |
-| Chuỗi thời gian | MA7, z-score 14 ngày, Holt + mùa vụ theo thứ, chạy song song từng danh mục bằng `applyInPandas` | WAPE backtest so với naive mùa vụ |
-| Thống kê | Tương quan Pearson/Spearman, `approxQuantile`, kiểm định chi-square | p-value |
-
-### 3.5 Đối chiếu yêu cầu kỹ thuật của giảng viên
-
-| Yêu cầu | Vị trí trong mã |
+| Kết quả minh họa local từ lượt thử tổng hợp lịch sử | Giá trị |
 |---|---|
-| Window functions | `gold_customers.rebuild_sessions` (lag, sum lũy kế), `gold_products.top_products` (row_number), `gold_kpis.revenue_trend`, `ml/timeseries` (rowsBetween) |
-| Pivot / unpivot | `gold_kpis.funnel` (pivot + `unpivot`), `gold_kpis.hourly_heatmap` |
-| Custom aggregation | `shoppulse/udfs.gini_udaf`, `median_udaf` (pandas UDAF) |
-| Nhiều stage biến đổi / chuỗi phức tạp | bronze → silver → gold; `rebuild_sessions`; `coview_pairs` (transform/slice/flatten) |
-| UDF nghiệp vụ | `split_category`, `price_bucket` (pandas UDF), `segment_label` (Python UDF); so sánh ở `optimization.exp_udf` |
-| Broadcast join | `silver.enrich` (khuyến mãi), `kpi_minute.transform` (stream-static), `optimization.exp_join` |
-| Sort-merge join | `optimization.exp_join` (sự kiện × user_features), `reconciliation.reconcile` |
-| Tối ưu nhiều join | bucketing 2 phía (`exp_join`), salting (`exp_skew`), AQE skew join |
-| Partition pruning, bucketing | partition `event_date` mọi bảng lớn; `exp_pruning`; `exp_join` bucketed |
-| Caching / persistence | `exp_cache` (4 storage level); `.cache()` trong gold và ML |
-| Execution plan | `docs/plans/*.txt`; `exp_aqe` |
-| Output modes | append (`bronze_sink`), update (`kpi_minute`, `trending`, `sessions`), complete (nêu trong lesson 03) |
-| Watermark, dữ liệu trễ | mọi job stateful; metric `rows_dropped_by_watermark` |
-| Quản lý state | `streaming/sessions.py` (applyInPandasWithState, timeout, RocksDB) |
-| Exactly-once | § 3.3 và test tích hợp |
-| MLlib | `ml/purchase_propensity.py`, `als_recommender.py`, `segmentation.py` |
-| GraphFrames | `ml/product_graph.py` |
-| Thống kê | `ml/stats.py` |
-| Time series | `ml/timeseries.py` |
-| Kafka · HDFS · NoSQL · K8s | `infra/k8s/*` |
+| DQ bronze → silver | 300.900 → 299.620 dòng; 1.262 bản trùng bị loại, 18 bản ghi đơn mua giá 0 bị cách ly. |
+| Đối soát tổng theo khoảng thử | Batch và speed đều có 52.600 lượt xem, 2.228 sự kiện mua và doanh thu 297.991,95. Không suy ra khớp mọi phút hoặc chịu được sự cố cụm. |
+| Tối ưu Spark | Ví dụ broadcast join 0,496 s so với sort-merge 1,12 s; chỉ đúng cho dữ liệu, phiên bản và cấu hình lượt đo. |
+| Phân tích nâng cao | GBT AUC-ROC 0,9294; NDCG@10 ALS chỉ đề xuất mặt hàng mới 0,1620 so với baseline 0,1374. Đây là dữ liệu tổng hợp; không phải hiệu năng gợi ý trên REES46 thật. |
 
-### 3.6 Cấu hình môi trường
+Nguồn: `docs/results.md` và các tệp JSON thử nghiệm trong `benchmarks/results/`; các lượt đo lịch sử không nhất thiết chạy cùng ngày hay cùng phiên bản. Không ghi đè bằng chứng thật khi chạy local sample.
 
-- `conf/shoppulse.yaml`: hai profile. Mọi khoá ghi đè được bằng biến môi trường `SHOPPULSE_*`.
-- Bí mật nằm trong Secret `shoppulse-secrets`, mẫu tại `infra/k8s/security/secrets.example.yaml`, không bao giờ commit.
-- Image: `infra/docker/spark` (Spark 3.5.7, JAR Kafka/Avro/Cassandra/GraphFrames/PostgreSQL tải sẵn lúc build), `serving/api`, `infra/docker/replayer`, `infra/docker/hive-metastore`.
+**Kiểm chứng GraphFrames mới trên dữ liệu tổng hợp local.** Một lượt CLI Java 17, Spark 3.5.7 và GraphFrames 0.12.2 dùng 15.000 sự kiện gốc (seed 42; 15.045 bản ghi sau thêm trùng, 14.948 Silver). Từ 4.002 cặp Gold, ngưỡng trọng số 3 còn 451 đỉnh và 2.231 cạnh vô hướng. Chạy GraphFrames thực, không dùng native fallback: 1 thành phần liên thông, 2 cộng đồng (lớn nhất 440 đỉnh), 2.878 dòng hàng xóm. PageRank 3,739 s; 4,563 s cho phần ghi cộng đồng và đếm thành phần liên thông gộp, không phải hai timer riêng. Đây là smoke chức năng, không đánh giá chất lượng gợi ý hay hiệu năng cụm. Chứng cứ: [JSON GraphFrames local](../../benchmarks/results/ml_product_graph_graphframes_local.json).
 
-### 3.7 Chiến lược triển khai
+### 3.3 REES46 thật, local (10–11/2019)
 
-- Cụm k3s gồm 2–3 laptop nối qua Tailscale, dự phòng kind trên một máy. Có 5 namespace, NetworkPolicy chặn mặc định với các namespace dữ liệu, và ResourceQuota cho namespace compute.
-- Thứ tự dựng: `make k8s-core` (Kafka, HDFS, Cassandra, Redis, PostgreSQL) → `k8s-compute` (Spark Operator, Hive Metastore, Trino, Airflow) → `k8s-monitoring` → `k8s-serving`. Chi tiết trong [runbook](../runbook.md).
-- Job streaming là `SparkApplication` với `restartPolicy: Always`. Job batch do Airflow tạo từ khuôn `airflow/dags/templates/spark_batch.yaml`, có dynamic allocation.
-- Anti-affinity giữa broker Kafka, DataNode và node Cassandra, để mất 1 laptop không làm mất dữ liệu.
-
-### 3.8 Giám sát
-
-- Listener `streaming/metrics.py` xuất tốc độ vào/xử lý, thời gian batch, số dòng state, số sự kiện bị watermark loại và độ trễ watermark.
-- Kafka exporter đo consumer lag; JMX exporter theo dõi partition thiếu bản sao. API có histogram độ trễ.
-- 7 luật cảnh báo (`infra/k8s/monitoring/prometheus-rules.yaml`), 2 dashboard Grafana sinh bằng mã.
-
-### 3.9 Kiểm thử
-
-- 39 test tự động chạy trên CI (Java 17 + Spark local): unit (schema, UDF, bơm lỗi, DQ, gold, state machine của sessionization, MapReduce, API, cấu hình) và integration (exactly-once streaming, pipeline CSV → gold).
-- 4 kịch bản chaos trên cụm (`tests/chaos/`), kết quả ghi tại [docs/chaos.md](../chaos.md).
-
----
-
-## 4. Kết quả thực nghiệm
-
-Toàn bộ bảng số liệu: [docs/results.md](../results.md) _(local)_ và [docs/benchmarks.md](../benchmarks.md) (cụm).
-
-### 4.1 Đối soát Lambda
-
-Lần chạy đầu tiên cho thấy speed layer lệch batch 1 đơn mua và 63,51 đơn vị doanh thu. Nhóm tìm ra 2 nguyên nhân: (1) speed layer chưa áp luật loại đơn mua giá 0; (2) cửa sổ cuối cùng chưa đủ dữ liệu vì luồng dừng giữa phút. Sau khi dùng chung `shoppulse/quality.py` và loại cửa sổ cuối khỏi phép so, speed khớp batch **100%** về lượt xem (52.600) và đơn mua (2.228), sai số doanh thu 0,0%, với 1% bản ghi trùng và 2% bản ghi trễ tới 15 phút _(local)_.
-
-### 4.2 Tối ưu Spark _(local, 300 nghìn dòng, median 3 lần)_
-
-| Thí nghiệm | Kết quả |
+| Số đo đã lưu từ máy local của nhóm | Giá trị |
 |---|---|
-| Join | sort-merge 1,12 s (3 Exchange) · broadcast 0,50 s · bucketed 0,54 s (1 Exchange) |
-| UDF | Python UDF 1,33 s · pandas UDF 0,69 s · biểu thức native 0,26 s |
-| AQE (200 shuffle partition) | tắt 1,05 s · bật 0,27 s |
-| Cache (3 truy vấn tái sử dụng) | không cache 0,68 s · MEMORY_AND_DISK 0,35 s |
-| Định dạng | Parquet Snappy bằng 25% dung lượng CSV, quét nhanh hơn 3,1×; ORC Zlib 16% |
+| Bronze CSV → Parquet | 109.950.743 dòng, 61 ngày; bộ đếm thời gian ghi 129,756 s. |
+| Silver | 109.819.993 dòng; 130.750 bản trùng bị loại (0,1189% đầu vào). Bộ đếm ghi 388,206 s; dựng dimension 620,052 s. Tổng hai timer không phải thời gian toàn tác vụ. |
+| EDA mẫu 1% | 1.100.979 dòng; 94,89% xem, 3,59% thêm giỏ, 1,51% sự kiện mua. |
+| Bố cục Parquet, thí nghiệm local riêng | 6.395.377 dòng ngày 17/11/2019: 567,1 → 242,4 MB trong thử nghiệm bố cục, giảm 57,3%. Không extrapolate cho toàn bộ dữ liệu hoặc HDFS. |
 
-### 4.3 Học máy _(local)_
+Nguồn hai tháng: [số đo Bronze](../../benchmarks/results/csv_to_parquet.json), [số đo Silver](../../benchmarks/results/silver_dq.json) và [EDA](../eda.md). Thí nghiệm bố cục có [JSON riêng](../../benchmarks/results/bronze_layout.json). Giá trị khớp lịch khuyến mãi cũ không dùng kết luận vì cách ghép toàn sàn của phiên bản cũ cần kiểm lại. Không nói các số liệu này là kết quả code mới hoặc chạy phân tán.
 
-| Mô hình | Chỉ số |
+**Kiểm tra sửa Silver, local, tách khỏi số đo lịch sử:** chạy `python -m batch.silver --dates 2019-10-10,2019-11-11` trên bronze REES46 thật của hai ngày với lịch khuyến mãi toàn sàn mô phỏng. 3.293.467 dòng vào → 3.290.252 dòng Silver; khử 3.215 dòng trùng theo khóa. Dòng đáng lẽ được gắn khuyến mãi nhưng bị bỏ sót giảm 1.064 → 0 ngày 10/10 và 1.669 → 0 ngày 11/11, số dòng Silver theo từng ngày giữ nguyên trong phép so trước/sau. Kết quả này kiểm logic join, không phải tỷ lệ khuyến mãi thật. Bảng tổng hợp không có ID cá nhân: `benchmarks/results/silver_promo_validation_local.json`.
+
+### 3.4 k3s với dữ liệu thật: chưa có số đo
+
+| Hạng mục cần thu | Trạng thái và tiêu chí ghi nhận |
 |---|---|
-| GBT dự đoán mua | AUC-ROC 0,929 · AUC-PR 0,738 (Logistic Regression: 0,918 / 0,665) |
-| ALS (chỉ sản phẩm mới) | NDCG@10 0,162 so với baseline phổ biến 0,137 |
-| KMeans | k = 6, silhouette 0,527 |
-| Holt + mùa vụ | WAPE 0,72 so với naive mùa vụ 0,97 |
+| Phiên bản và hạ tầng | Chưa thu. Ghi image ID/digest, chart, thông số node, pod/replica, PVC, quota, log khởi tạo và HDFS fsck. |
+| CSV → Kafka → Spark → HDFS | Chưa thu. Lấy fixture cùng SHA-256 cho batch và replay, log producer báo đủ bản ghi và 0 lỗi, kiểm offset theo partition, checkpoint và Parquet. |
+| Khớp KPI batch–stream | Chưa thu. So từng khóa và giá trị, phiên bản update mới nhất, đếm mọi khóa lệch/thiếu/thừa. Tách baseline không bơm lỗi khỏi thử watermark hoặc khởi động lại có kiểm soát. |
+| Serving/NoSQL, hiển thị, ML, tối ưu và chịu lỗi | Chưa thu. Ghi rõ khối lượng dữ liệu, cấu hình, số lần lặp và phạm vi; không lấy số local thay thế. |
 
----
+## 4. Bài học kinh nghiệm
 
-## 5. Lessons learned
+Bên dưới là 11 bài học của nhóm theo cấu trúc của giảng viên. Các [ghi chú chi tiết](../lessons/) lưu tình huống và thí nghiệm lịch sử. Các kết luận vận hành ở đây chỉ dùng bằng chứng đã phân loại ở mục 3.
 
-Mỗi bài theo mẫu của giảng viên (vấn đề → các cách đã thử → giải pháp và số đo → bài học), nằm trong thư mục [docs/lessons/](../lessons/):
+### Bài học 1. Thu nhận dữ liệu
 
-| # | Chủ đề | Tóm tắt |
-|---|---|---|
-| 01 | [Data Ingestion](../lessons/01-data-ingestion.md) | `event_id` tất định giúp khử trùng nhất quán giữa đường batch và đường stream |
-| 02 | [Spark Processing](../lessons/02-spark-processing.md) | `ntile` trên cửa sổ toàn cục dồn dữ liệu về 1 partition → chuyển sang `approxQuantile` |
-| 03 | [Stream Processing](../lessons/03-stream-processing.md) | Kích thước watermark là đánh đổi giữa độ trễ và tỉ lệ sự kiện trễ bị loại |
-| 04 | [Data Storage](../lessons/04-data-storage.md) | Small files từ streaming; không được gom file trong thư mục sink |
-| 05 | [System Integration](../lessons/05-system-integration.md) | Java 21 và Arrow của Spark 3.5 xung đột → cố định Java 17 |
-| 06 | [Performance](../lessons/06-performance.md) | Bucketing loại shuffle; AQE gộp 200 partition nhỏ |
-| 07 | [Monitoring](../lessons/07-monitoring-debugging.md) | Listener Python + Prometheus; tìm nguyên nhân gốc từ metric |
-| 08 | [Scaling](../lessons/08-scaling.md) | Dữ liệu mẫu không có tín hiệu cá nhân hoá → ALS thua baseline; strong/weak scaling |
-| 09 | [Data Quality & Testing](../lessons/09-data-quality-testing.md) | Luật DQ phải dùng chung giữa hai lớp — phát hiện nhờ đối soát |
-| 10 | [Security & Governance](../lessons/10-security-governance.md) | Băm PII có salt, ACL Kafka, role Cassandra, HDFS ACL |
-| 11 | [Fault Tolerance](../lessons/11-fault-tolerance.md) | Exactly-once cần đủ 3 điều kiện; ONE vs QUORUM |
+#### Problem Description
 
----
+Hai đường batch và stream cùng nhận sự kiện REES46, nhưng offset Kafka không có mặt trong CSV. Retry, bản ghi thực sự lặp và sự kiện đến sai thứ tự có thể làm phồng KPI. EDA hai tháng thật đo local còn thấy thiếu danh mục, thiếu thương hiệu và sự khác nhau giữa phân bố dữ liệu thật và mẫu. Lịch khuyến mãi được sinh riêng; không coi đây là trường gốc của REES46.
 
-## 6. Kết luận và hướng phát triển
+#### Approaches Tried
 
-ShopPulse hiện thực đầy đủ kiến trúc Lambda: có hai lớp xử lý, một serving layer và cơ chế đối soát giữa hai lớp bằng số liệu. Mọi yêu cầu kỹ thuật của môn học đều có mã, test và số đo tương ứng. Hướng phát triển:
+- So cả chín cột CSV tránh thêm khóa nhưng tốn phép so chuỗi và không ổn định nếu giá hay thời gian được tuần tự hóa khác nhau.
+- UUID ngẫu nhiên và Kafka offset giúp truy vết từng lần giao nhưng không nối được bản ghi tương đương ở batch.
+- JSON linh hoạt lúc thử; Avro có lược đồ để kiểm tương thích kiểu/schema. Cần kiểm thử cả hai trước khi coi chúng thay thế lẫn nhau.
 
-1. Thay Parquet thuần bằng Apache Iceberg để có ACID, time travel và compaction an toàn cho cả thư mục streaming.
-2. Thử nghiệm Kappa: bỏ batch layer, tính lại bằng cách phát lại Kafka; so chi phí và độ phức tạp với Lambda.
-3. Mô hình gợi ý theo phiên (sequence-aware) thay cho ALS tĩnh.
-4. Bật TLS/Kerberos và đưa Secret sang một kho bí mật chuyên dụng.
+#### Final Solution
 
-## Phụ lục A — Phân công
+Hai đường tính cùng `event_id` từ timestamp UTC gốc, loại sự kiện, sản phẩm, người dùng và phiên. `--speed` chỉ thay lịch gửi theo đồng hồ đơn điệu; đường Kafka giữ nguyên event-time. CSV → Parquet phân ngày; luồng smoke Kafka dùng JSON với schema tường minh. Producer kiểm lỗi giao và bản tin còn pending. JDBC cho lịch khuyến mãi là một đường nạp riêng, không bắt buộc trong smoke lần đầu.
 
-| Thành viên | Vai | Đóng góp chính | Lessons |
-|---|---|---|---|
-| TV1 | Platform & Ingestion | Cụm k3s, Kafka, PostgreSQL, Hive Metastore/Trino, Airflow, Superset (triển khai), replayer + bơm lỗi, MapReduce, bảo mật, CI | 01, 05, 10 |
-| TV2 | Batch Layer | thư viện chung, silver/gold, UDF/UDAF, tối ưu, DAG Airflow, đối soát, compaction, scaling | 02, 04, 06 |
-| TV3 | Speed Layer | image Spark + Spark Operator, 4 job streaming, sink idempotent, chấm điểm realtime | 03, 11 |
-| TV4 | ML & Analytics | HDFS, EDA, 6 bài toán ML/thống kê, dashboard Superset, tổng hợp số liệu | 08 |
-| TV5 | Serving, Giám sát & Kiểm thử | Cassandra, Redis, view Lambda trên Trino, API, Prometheus/Grafana, khung kiểm thử, load test, chaos | 07, 09 |
+**Minh chứng:** test local kiểm khóa, nhịp phát và KPI theo phút/danh mục. Ở lượt tổng hợp lịch sử, bronze 300.900 → silver 299.620 dòng. Lượt REES46 thật chạy local có số riêng ở mục 3.3. Chưa xác nhận offsets và số bản ghi nhận qua Kafka trên k3s.
 
-## Phụ lục B — Tài liệu tham khảo
+#### Key Takeaways
 
-Các tài liệu [1]–[17] trong slide chương 1 của môn học, và:
+ID ổn định là hợp đồng giữa batch và stream. ID dựa trên giây không phân biệt hai hành vi thật trùng mọi trường trong cùng giây khi nguồn không có ID riêng. Ghi rõ giới hạn này; đối chiếu bằng chứng gửi, nhận và ghi riêng, không dùng riêng số `sent`.
 
-- Armbrust et al., *Structured Streaming: A Declarative API for Real-Time Applications in Apache Spark*, SIGMOD 2018.
-- DeCandia et al., *Dynamo: Amazon's Highly Available Key-value Store*, SOSP 2007.
-- Hu, Koren, Volinsky, *Collaborative Filtering for Implicit Feedback Datasets*, ICDM 2008.
-- Marz & Warren, *Big Data: Principles and best practices of scalable realtime data systems*, Manning 2015.
+### Bài học 2. Xử lý dữ liệu với Spark
+
+#### Problem Description
+
+RFM và tạo cặp đồng xem yêu cầu cửa sổ, tổng hợp và nhiều phép join. Window toàn cục có thể dồn dữ liệu về một partition; self-join dữ liệu sự kiện dễ gây nở số cặp. Với ba bảng, chọn sai thứ tự hoặc chiến lược join làm tăng shuffle và áp lực bộ nhớ.
+
+#### Approaches Tried
+
+- Xếp hạng `ntile` toàn cục chính xác nhưng ít song song. Ngưỡng phân vị xấp xỉ giảm nhu cầu gom toàn bộ dữ liệu.
+- Self-join phù hợp để kiểm đúng trên mẫu nhỏ. Hàm bậc cao trên mảng sản phẩm theo phiên tránh ghép toàn bộ cặp bản ghi.
+- Sort-merge cố định là mốc đối chứng. So lọc sớm/broadcast với CBO/AQE thay vì bật mọi tùy chọn rồi suy nguyên nhân.
+
+#### Final Solution
+
+Dùng window phân theo khóa cho phiên/khách hàng, `approxQuantile` cho ngưỡng RFM, pivot/unpivot cho phễu, và pandas UDAF cho Gini. Catalyst/CBO dùng thống kê bảng; AQE gộp partition nhỏ và có thể đổi kế hoạch lúc chạy. Các plan lưu trong `docs/plans/`.
+
+**Minh chứng tổng hợp local lịch sử:** trên 299.620 dòng, join ba bảng lần lượt 0,116 s / 5 Exchange (naive), 0,096 s / 3 (lọc và broadcast), 0,100 s / 3 (CBO). Kiểm nghiệm trên k3s và số shuffle bytes chưa có.
+
+#### Key Takeaways
+
+Kiểm đủ cả kết quả và physical plan. Ít Exchange không tự bảo đảm tốc độ nếu mất pruning, sát bộ nhớ hoặc khác cấu hình executor. Ghi cardinality, độ lệch khóa và máy khi công bố số đo.
+
+### Bài học 3. Xử lý luồng
+
+#### Problem Description
+
+Xử lý theo giờ nhận thay vì giờ sự kiện làm lệch cửa sổ khi replay đổi tốc độ. Luồng đến muộn cần giới hạn state; replay hoặc khởi động lại có thể lặp micro-batch và ghi đè kết quả không đúng phiên bản.
+
+#### Approaches Tried
+
+- Giữ state vô hạn nhận được nhiều sự kiện trễ nhưng không phù hợp đường dài hạn.
+- Watermark rất ngắn làm giảm state nhưng loại nhiều bản ghi hợp lệ cần bù ở batch.
+- Dùng complete cho mọi job đơn giản hóa đọc nhưng tăng lượng ghi. Chọn output mode theo loại kết quả.
+
+#### Final Solution
+
+`bronze_sink` dùng append với checkpoint, `kpi_minute` dùng update với watermark 10 phút và khử trùng theo ID, còn `category_summary` dùng complete cho tổng hợp tích lũy minh họa và không khử trùng như KPI phút. Với Parquet, chọn phiên bản update cuối cùng theo khóa. Các job phiên có state và timeout event-time là nhánh riêng; mã nguồn không thay cho kiểm chứng vận hành.
+
+**Minh chứng:** fixture local kiểm một sự kiện nằm trong watermark và một sự kiện quá hạn, đồng thời kiểm chính xác cửa sổ. Số khớp tổng local lịch sử không chứng minh mọi phút, mọi job hay quảng cáo exactly-once qua sự cố k3s.
+
+#### Key Takeaways
+
+Tách event time, ingest time và processing time. Đo trễ end-to-end bằng đồng hồ nhận/xử lý tương ứng, không lấy hiện tại trừ watermark lịch sử rồi diễn giải là độ trễ mạng. Chỉ nói exactly-once cho ranh giới sink/khôi phục đã kiểm.
+
+### Bài học 4. Lưu trữ dữ liệu
+
+#### Problem Description
+
+CSV và JSON thuận tiện trao đổi nhưng đọc nhiều byte thừa khi chỉ cần vài cột. Dữ liệu stream sinh file nhỏ; bố cục file, kiểu khóa và độ lặp chuỗi ảnh hưởng phí lưu trữ và scan.
+
+#### Approaches Tried
+
+- CSV/JSON dễ debug, kém thuận tiện khi cần column pruning.
+- Parquet Snappy là mốc cân bằng CPU/dung lượng; ORC Zlib hoặc Parquet Gzip có thể nén sâu hơn nhưng cần so chi phí truy vấn.
+- Sắp xếp theo phiên/thời gian, ID nhị phân và Zstd có thể giảm kích thước; không giả định nhanh hơn cho mọi truy vấn.
+
+#### Final Solution
+
+Thiết kế lake bronze/silver/gold trên HDFS, dùng partition theo ngày cho bảng sự kiện, giới hạn file nhỏ và cân nhắc compaction sau khi đóng dữ liệu. Không thay file dưới sink/checkpoint đang hoạt động. File thử nghiệm không đại diện chính sách retention của toàn lake.
+
+**Minh chứng:** một benchmark tổng hợp local có CSV 82,47 MB và Parquet Snappy 20,32 MB. Thử riêng trên 6.395.377 dòng REES46 thật local ngày 17/11/2019 cho 567,1 MB Snappy không sắp xếp, 291,7 MB dạng sorted binary Snappy và 242,4 MB dạng sorted Zstd. Chưa đo HDFS, replication hay tốc độ truy vấn liên nguồn.
+
+#### Key Takeaways
+
+Chọn định dạng theo workload. Đo dung lượng, thời gian ghi, quét cột và lookup riêng; không sao chép tỷ lệ −57,3% từ một ngày sang cả bộ dữ liệu hoặc từ local sang HDFS.
+
+### Bài học 5. Tích hợp hệ thống
+
+#### Problem Description
+
+Pipeline có nhiều runtime, connector và endpoint. Worker Python có thể lấy interpreter khác driver, nên lệnh thử local thất bại dù cài đủ gói; một backend chậm có thể kéo dài hàng loạt yêu cầu API.
+
+#### Approaches Tried
+
+- Hard-code địa chỉ hoặc tải connector lúc pod khởi động dễ lệch môi trường, khó tái lập khi mạng không ổn định.
+- Dùng timeout cho từng request giới hạn một lần chờ nhưng không chặn được nhiều request tiếp tục tới backend đang lỗi.
+- Profile cấu hình, image băm định danh và circuit breaker giúp cô lập trách nhiệm; vẫn cần kiểm thực từng dịch vụ.
+
+#### Final Solution
+
+Chốt Python 3.11 của driver/worker và Java 17 cho local. Dùng profile local/k8s tách endpoint và storage; loader Kafka, Spark Operator và HDFS phải được thử với phiên bản chart/image thực. API có hướng fail-fast khi breaker mở và fallback giới hạn, không giả định dữ liệu fallback tương đương dữ liệu mới nhất.
+
+**Minh chứng:** launcher local khóa cả hai Python; test API local kiểm xử lý lỗi ở mức mô-đun. Đường k3s, service discovery, cân bằng tải, chart và xác thực vẫn cần log thực.
+
+#### Key Takeaways
+
+Chẩn đoán integration theo lớp: interpreter → connector/JAR → DNS/Secret → phép đọc/ghi. Khi fallback, ghi rõ nội dung bị giảm chất lượng, không gọi là độ sẵn sàng toàn hệ.
+
+### Bài học 6. Tối ưu hiệu năng
+
+#### Problem Description
+
+Không có một cấu hình join/cache phù hợp mọi workload. UDF Python gây overhead; shuffle, skew và cache không cần thiết tăng thời gian và bộ nhớ.
+
+#### Approaches Tried
+
+- So Python UDF, pandas UDF và biểu thức native trên cùng logic.
+- So sort-merge, broadcast bảng nhỏ và bucketing hai phía; không broadcast mọi bảng một cách mặc định.
+- So AQE với baseline tắt; chỉ cache tập được đọc lặp. Salting làm phân tán khóa nóng nhưng cũng có thể nhân dữ liệu.
+
+#### Final Solution
+
+`batch/optimization.py` đo nhiều biến thể và lưu plan, ghi số lần lặp. Native expression được ưu tiên nếu không mất ngữ nghĩa; broadcast chỉ khi bảng chiều đủ nhỏ; dùng partition pruning theo ngày thay vì tải toàn bộ.
+
+**Minh chứng tổng hợp local lịch sử:** Python UDF 1,331 s, pandas UDF 0,689 s, native 0,263 s. Sort-merge 1,120 s / 3 Exchange, broadcast 0,496 s / 2, bucketed 0,537 s / 1. AQE 1,048 → 0,266 s ở cấu hình thử; không gán số này cho tốc độ cụm.
+
+#### Key Takeaways
+
+Ghi median, số lần lặp, warm/cold và kiểm output đồng nhất trước khi nói nhanh hơn. Phân tích bottleneck qua plan, bytes shuffle và skew, không chỉ một chỉ số thời gian.
+
+### Bài học 7. Giám sát và gỡ lỗi
+
+#### Problem Description
+
+Producer gửi đủ không chứng minh consumer xử lý đủ. Pod có thể Running mà chưa đọc tới offset cuối; watermark lịch sử khi replay có thể thấp hơn giờ hiện tại nhiều năm mà không có lỗi mạng.
+
+#### Approaches Tried
+
+- Log và Spark UI thủ công hữu ích để debug thử nghiệm nhưng thiếu lịch sử khi pod khởi động lại.
+- Console sink tốt khi đọc vài bản ghi, không phù hợp làm đường lưu chứng cứ.
+- Listener/Prometheus/Grafana và log cấu trúc giảm thao tác tay nhưng cần kiểm scraping, độ tin cậy, chi phí và quyền truy cập.
+
+#### Final Solution
+
+Theo dõi input/processed rows, số hàng trễ, thời gian micro-batch, cuối mỗi partition Kafka và checkpoint. Ghép giờ ingest với mốc xử lý để tính độ trễ vận hành; dùng watermark để đọc tiến độ event-time riêng. Bundle cần có logs phiên bản, nguồn/event range, số lượng và metric được khử thông tin nhạy cảm.
+
+**Minh chứng:** có mã listener/metrics và cấu hình dashboard. Chưa có trace log tập trung, ngưỡng cảnh báo đã hiệu chỉnh hoặc chuỗi lag trên cụm thật.
+
+#### Key Takeaways
+
+Liên kết bằng timestamp và run ID; hãy phân loại sự cố nguồn, tiêu thụ, xử lý hay sink trước khi đổi config. Đừng coi log gửi hoặc screenshot dashboard là proof toàn luồng.
+
+### Bài học 8. Mở rộng quy mô
+
+#### Problem Description
+
+Cấu hình chạy một máy không dự đoán được chi phí giao tiếp, PVC và quota khi chạy nhiều node. Batch và streaming đồng thời có thể tranh RAM/CPU, làm pod bị từ chối hoặc dừng.
+
+#### Approaches Tried
+
+- Mở rộng dọc dễ kiểm soát nhưng giới hạn một máy, không chứng minh placement hay chịu lỗi.
+- Cấp executor tĩnh tạo mốc so sánh; dynamic allocation và HPA cần số liệu tải mới đánh giá được.
+- Tách strong scaling (tập cố định, thêm executor) và weak scaling (dữ liệu tăng cùng tài nguyên).
+
+#### Final Solution
+
+Chạy batch nhỏ trước, đợi pod kết thúc và quota giải phóng rồi chạy hai streaming job của smoke. Ghi requests/limits thực, allocatable từng node, placement, dung lượng PVC và bottleneck. Đo strong/weak scaling bằng cùng phiên bản mã, so thời gian, thông lượng và sai lệch kết quả.
+
+**Minh chứng:** số đo bố cục Parquet mục 3.3 là local, không phải đường cong mở rộng. Quota dự kiến là mô tả admission, không phải CPU hoặc RAM đã sử dụng trên k3s. HPA, throughput và đường cong scaling đều chưa đo.
+
+#### Key Takeaways
+
+Phân biệt tài nguyên yêu cầu, được cấp và thực dùng. Thay đổi một yếu tố mỗi lần; không suy rộng hiệu năng từ fixture smoke nhỏ hoặc cải thiện dung lượng một ngày.
+
+### Bài học 9. Chất lượng dữ liệu và kiểm thử
+
+#### Problem Description
+
+Batch và stream có thể lọc đơn mua giá 0, kiểu sự kiện, ID thiếu hoặc timestamp lỗi khác nhau. So tổng số dòng có thể che hai lỗi bù nhau. Bản thử cũng có thể lẫn vào số đo thật nếu dùng chung thư mục báo cáo.
+
+#### Approaches Tried
+
+- Viết luật hai nơi nhanh lúc đầu nhưng dễ lệch; thao tác notebook thủ công khó lặp.
+- Unit test khóa logic schema/DQ; integration file kiểm workflow và event-time; kiểm cụm phải bổ sung offset, restart và kết quả sink.
+- Dùng đối soát từng khóa, không lấy chỉ số tổng hoặc cắt cửa sổ mà không ghi phạm vi.
+
+#### Final Solution
+
+Dùng các quy tắc DQ chung, cách ly hàng không hợp lệ ở Silver, khử trùng theo ID và giữ số đếm input/output/rejected. Chạy test trong scratch tách khỏi lake/benchmark lịch sử. Với khuyến mãi, so số dòng và cả hai trường `promo_campaign_id` / `discount_pct` khi thử wildcard.
+
+**Minh chứng:** Silver mới được kiểm local trên 3.293.467 dòng thật của hai ngày và lịch mô phỏng, bỏ sót 2.733 → 0 với cùng số dòng Silver trong đối chiếu trước/sau. File-only tests không thay thế Kafka/HDFS hay kiểm thất bại cụm.
+
+#### Key Takeaways
+
+Một test chỉ kết luận cho dữ liệu, môi trường và tiêu chí nó kiểm. Bản nộp cần bảng nguồn bằng chứng rõ ràng, không điền “pass” cho hạng mục thiếu log/đầu ra.
+
+### Bài học 10. Bảo mật và quản trị
+
+#### Problem Description
+
+Dữ liệu hành vi có ID người dùng và phiên; token, mật khẩu, định danh và cấu hình cụm có thể lộ khi gom logs. Mạng riêng không thay cho kiểm quyền giữa các dịch vụ.
+
+#### Approaches Tried
+
+- Đưa ID gốc qua mọi tầng dễ phục vụ truy vấn nhưng làm phạm vi truy cập rộng.
+- Kerberos/mTLS có thể tăng bảo vệ nhưng chưa được nghiệm thu trong nhánh này; không gọi mạng riêng là mã hóa ứng dụng.
+- Tách quyền theo vai trò, secret ngoài mã, và chỉ chia sẻ số tổng hợp giảm lộ dữ liệu nhưng vẫn cần test quyền tối thiểu.
+
+#### Final Solution
+
+Giữ dữ liệu thô trong phạm vi hạn chế; dùng khóa băm có salt ở Silver. Đây là giả danh hóa, không phải bảo đảm ẩn danh. Dùng danh tính producer/consumer tách biệt, ACL Kafka/role NoSQL và cơ chế Secret, không commit bí mật. Khi thu chứng cứ, chỉ giữ cấu hình đã che và log không có ID thô; cung cấp quyền truy cập theo đối tượng.
+
+**Minh chứng:** mã băm, điểm cấu hình và kiểm thử API local; việc phủ định quyền truy cập, audit log toàn luồng và chính sách mạng trên k3s vẫn cần kiểm.
+
+#### Key Takeaways
+
+Kiểm quyền bằng ca được phép và bị từ chối trên cụm được ủy quyền. Ghi thời hạn lưu và điều kiện chia sẻ; không suy ra tuân thủ hay ẩn danh từ việc băm một cột.
+
+### Bài học 11. Chịu lỗi và phục hồi
+
+#### Problem Description
+
+Broker, driver hay node có thể ngừng trong lúc gửi/ghi. Replication bảo vệ trước một số lỗi thiết bị nhưng không phục hồi dữ liệu đã xóa nhầm; checkpoint tự nó cũng không chống ghi trùng ở sink.
+
+#### Approaches Tried
+
+- Chỉ nhân bản không cung cấp điểm khôi phục độc lập khi xóa hoặc hỏng metadata.
+- Hai cụm đầy đủ đem lại phương án dự phòng tốt hơn nhưng tốn máy và tăng độ phức tạp.
+- Kết hợp replay, checkpoint, idempotent sink và sao lưu nhỏ gọn là hướng thiết kế; RPO/RTO phải đo chứ không suy từ cấu hình.
+
+#### Final Solution
+
+Lập ranh giới phục hồi cho producer, offset/state Spark và sink. Đo thời điểm lỗi, nhận lại tiến độ, check dữ liệu thiếu/trùng và thời điểm ổn định. Backup/snapshot cần khôi phục thử; smoke baseline và ca lỗi chạy tách riêng, chỉ khi đã được phép trên cụm thử.
+
+**Minh chứng:** test file/local chạy lại và kiểm không phát sinh bản ghi không mong đợi ở sink đã được thử. Khôi phục broker/driver/DataNode/Cassandra, anti-affinity, phục hồi backup và các số RPO/RTO trên cụm chưa đo.
+
+#### Key Takeaways
+
+Phân biệt test restart logic với chứng cứ chịu lỗi đa node. Báo cáo cả lỗi phát hiện được và số bản vắng/trùng; không gọi replication là bản sao lưu, hay “không mất dữ liệu” khi chưa kiểm lại sink.
+
+### Nguồn, phân công và xác nhận trước nộp
+
+- Đề và cấu trúc báo cáo: [hướng dẫn của giảng viên](https://datalab.vn/teaching/it4043e-big-data-storage-and-processing#guidelines-for-milestone-project).
+- Dữ liệu: [REES46 eCommerce behavior](https://www.kaggle.com/datasets/mkechinov/ecommerce-behavior-data-from-multi-category-store). Mã của nhóm: [Big-data-project](https://github.com/b1nhluong/Big-data-project).
+- Thiết kế: bài báo *Structured Streaming: A Declarative API for Real-Time Applications in Apache Spark* (Armbrust và cộng sự, SIGMOD 2018); *Collaborative Filtering for Implicit Feedback Datasets* (Hu, Koren và Volinsky, ICDM 2008).
+- TV1 nền tảng/ingestion; TV2 batch; TV3 stream; TV4 ML/phân tích; TV5 serving/kiểm thử. Điền họ tên, MSSV và minh chứng từng thành viên trước khi nộp.
+- Mã phát triển từ bản khởi đầu có hỗ trợ AI. Nhóm chịu trách nhiệm kiểm mã, số liệu và tác giả; báo cáo phân biệt số đo tham khảo, dữ liệu của nhóm và phần chưa kiểm chứng.

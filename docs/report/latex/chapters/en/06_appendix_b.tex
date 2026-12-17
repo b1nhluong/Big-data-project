@@ -1,0 +1,30 @@
+\section*{Appendix B. Reproducing the Results}\label{appendix-b.-reproducing-the-results}
+\addcontentsline{toc}{section}{Appendix B. Reproducing the Results}
+
+On one machine, without Kubernetes (Python 3.11, Java 17, about 6 GB of free RAM):
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ExtensionTok{python} \AttributeTok{{-}m}\NormalTok{ venv .venv }\KeywordTok{\&\&} \BuiltInTok{source}\NormalTok{ .venv/bin/activate}
+\ExtensionTok{pip}\NormalTok{ install }\AttributeTok{{-}r}\NormalTok{ requirements{-}dev.txt}
+\FunctionTok{make}\NormalTok{ test              }\CommentTok{\# 42 tests: unit + integration}
+\CommentTok{\# sample data {-}\textgreater{} full pipeline {-}\textgreater{} docs/results.md}
+\FunctionTok{make}\NormalTok{ local{-}pipeline}
+\FunctionTok{make}\NormalTok{ api{-}local         }\CommentTok{\# API at http://localhost:8000/docs}
+\end{Highlighting}
+\end{Shaded}
+
+On the k3s cluster (details in \texttt{docs/\allowbreak{}runbook.\allowbreak{}md}):
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\CommentTok{\# first machine; the others run join{-}agent.sh}
+\FunctionTok{bash}\NormalTok{ infra/k3s/install{-}server.sh}
+\FunctionTok{make}\NormalTok{ helm{-}repos images images{-}k3s}
+\CommentTok{\# copy the template, then fill in the passwords}
+\BuiltInTok{cd}\NormalTok{ infra/k8s/security }\KeywordTok{\&\&} \FunctionTok{cp}\NormalTok{ secrets.example.yaml secrets.yaml }\KeywordTok{\&\&} \BuiltInTok{cd} \AttributeTok{{-}}
+\FunctionTok{make}\NormalTok{ k8s{-}core k8s{-}compute k8s{-}monitoring k8s{-}serving}
+\FunctionTok{make}\NormalTok{ load{-}history trino{-}tables streaming{-}up replay}
+\end{Highlighting}
+\end{Shaded}
+

@@ -1,0 +1,168 @@
+\section{1. Định nghĩa bài toán}\label{ux111ux1ecbnh-nghux129a-buxe0i-touxe1n}
+
+\subsection{1.1 Bài toán lựa chọn}\label{buxe0i-touxe1n-lux1ef1a-chux1ecdn}
+
+\subsubsection{Bối cảnh}\label{bux1ed1i-cux1ea3nh}
+
+Các sàn thương mại điện tử ghi nhận hàng trăm triệu lượt tương tác mỗi ngày. Giá trị của dữ liệu này giảm rất nhanh theo thời gian. Một phiên bỏ giỏ chỉ đáng gửi voucher nhắc trong vòng vài chục phút. Danh sách ``sản phẩm đang hot'' chỉ đúng trong vài phút. Ngược lại, báo cáo doanh thu, phân khúc khách hàng và mô hình gợi ý lại cần tính chính xác trên toàn bộ lịch sử.
+
+Bài toán của ShopPulse vì vậy có hai yêu cầu cùng lúc: \textbf{trả lời nhanh} trên dữ liệu vừa đến, và \textbf{trả lời đúng} trên toàn bộ dữ liệu. Đây đúng là bài toán mà kiến trúc Lambda được thiết kế để giải quyết.
+
+\subsubsection{Câu hỏi nghiệp vụ}\label{cuxe2u-hux1ecfi-nghiux1ec7p-vux1ee5}
+
+Nhóm cụ thể hoá bài toán thành tám câu hỏi. Mỗi câu hỏi có một lớp xử lý chịu trách nhiệm và một đầu ra cụ thể (dashboard, cảnh báo hoặc API).
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\caption{Bảng 1.1. Tám câu hỏi nghiệp vụ của ShopPulse}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\#
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Câu hỏi
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Lớp xử lý
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Người dùng
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\#
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Câu hỏi
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Lớp xử lý
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Người dùng
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Q1 & Mỗi phút có bao nhiêu lượt xem, thêm giỏ, mua; doanh thu và tỉ lệ chuyển đổi theo danh mục là bao nhiêu? & Speed & Vận hành flash sale \\
+Q2 & Sản phẩm nào đang hot trong 10 phút gần nhất? & Speed & Trang chủ \\
+Q3 & Phiên nào bỏ giỏ (thêm giỏ nhưng 30 phút không mua)? & Speed & Marketing \\
+Q4 & Tài khoản nào có hành vi giống bot? & Speed & Chống gian lận \\
+Q5 & Phiên đang mở có xác suất mua là bao nhiêu? & Speed + ML & Chăm sóc khách hàng \\
+Q6 & Nên gợi ý gì cho từng khách; sản phẩm nào hay được xem cùng nhau? & Batch + ML + đồ thị & Cá nhân hoá \\
+Q7 & Khách hàng chia thành những phân khúc nào; phễu mua rơi ở bước nào; khuyến mãi có hiệu quả không? & Batch & CRM, ban giám đốc \\
+Q8 & Doanh thu từng danh mục những ngày tới dự báo bao nhiêu; ngày nào bất thường? & Batch + chuỗi thời gian & Kế hoạch kho, tài chính \\
+\end{longtable}
+
+\subsubsection{Dữ liệu}\label{dux1eef-liux1ec7u}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Bảng 1.2. Các nguồn dữ liệu}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Nguồn
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Mô tả
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Kiểu dữ liệu
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Nguồn
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Mô tả
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Kiểu dữ liệu
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+REES46 eCommerce behavior data (Kaggle, REES46) & 285 triệu sự kiện của một sàn bán đa ngành hàng, 10/2019 -- 4/2020. Chín cột: \texttt{event\_time}, \texttt{event\_type}, \texttt{product\_id}, \texttt{category\_id}, \texttt{category\_code}, \texttt{brand}, \texttt{price}, \texttt{user\_id}, \texttt{user\_session} & Bán cấu trúc: CSV, chuyển sang Avro/JSON trên Kafka và Parquet trên HDFS \\
+Lịch khuyến mãi & Các chiến dịch flash sale theo danh mục và khung giờ, do nhóm sinh (\texttt{ingestion/\allowbreak{}promotions.\allowbreak{}py}) & Quan hệ (PostgreSQL) \\
+Luồng thời gian thực & Replayer phát lại REES46 theo nhịp thời gian thật, có bơm lỗi có kiểm soát (gửi trùng, đến trễ) & Luồng sự kiện (Kafka) \\
+\end{longtable}
+
+Có bốn loại sự kiện: \texttt{view}, \texttt{cart}, \texttt{remove\_from\_cart} và \texttt{purchase}. Trên dữ liệu mẫu, \texttt{view} chiếm 88,5\%, \texttt{cart} 7,4\% và \texttt{purchase} 3,5\%. Đây là phân bố rất lệch, điển hình của dữ liệu hành vi thương mại điện tử.
+
+\subsection{1.2 Phân tích mức độ phù hợp với dữ liệu lớn}\label{phuxe2n-tuxedch-mux1ee9c-ux111ux1ed9-phuxf9-hux1ee3p-vux1edbi-dux1eef-liux1ec7u-lux1edbn}
+
+Nhóm phân tích bài toán theo mô hình 5V. Với mỗi đặc trưng, bảng dưới nêu biểu hiện đo được và hệ quả lên thiết kế.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Bảng 1.3. Phân tích 5V}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+V
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Biểu hiện
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Hệ quả thiết kế
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+V
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Biểu hiện
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Hệ quả thiết kế
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Volume & 285 triệu dòng; riêng hai tháng 10 và 11/2019 đã là 13,7 GB CSV (5,3 GB và 8,4 GB); 7 file nén 1,6--2,7 GB mỗi tháng & Không xử lý được bằng pandas trên một máy 16 GB RAM, nên dùng Spark trên HDFS với định dạng cột có nén \\
+Velocity & Tháng 11/2019 có khoảng 67,5 triệu sự kiện, trung bình khoảng 26 sự kiện/giây. Phát lại nhanh 60 lần là khoảng 1.560 sự kiện/giây; mô phỏng flash sale gấp 10 lần là khoảng 15.600 sự kiện/giây & Kafka để đệm và tách nguồn khỏi bên xử lý; Structured Streaming theo micro-batch \\
+Variety & Sự kiện bán cấu trúc, danh mục phân cấp dạng chuỗi, bảng quan hệ khuyến mãi, đồ thị sản phẩm, mô hình ML & Nhiều mô hình lưu trữ: HDFS/Parquet, Cassandra (column family), Redis (key-value), đồ thị (GraphFrames) \\
+Veracity & Khoảng 32\% thiếu \texttt{category\_code}, 17\% thiếu \texttt{brand}, có đơn mua giá 0, bản ghi trùng (0,42\%), phiên bất thường giống bot (một phiên tới 597 sự kiện), sự kiện đến trễ & Tầng silver với bộ luật chất lượng dữ liệu dùng chung cho cả batch và stream; watermark; khử trùng theo \texttt{event\_id} \\
+Value & Tám câu hỏi Q1--Q8, mỗi câu có dashboard hoặc API trả lời & Serving layer: Trino, Superset, Grafana, FastAPI \\
+\end{longtable}
+
+\textbf{Ước lượng dung lượng.} Với Parquet nén Snappy, dữ liệu chiếm khoảng 25\% so với CSV (đo ở mục 3.9). Sau khi sắp xếp lại bố cục và nén Zstd, mỗi ngày dữ liệu thật còn khoảng 242 MB thay vì 567 MB. Bảy tháng dữ liệu (khoảng 210 ngày) vì vậy cần khoảng 50--120 GB ở tầng bronze trước khi nhân bản. Với hệ số nhân bản 3 của HDFS, dung lượng thô cần khoảng 150--360 GB trên toàn cụm. Con số này vượt dung lượng trống của một laptop, nên việc phân tán dữ liệu ra nhiều node là cần thiết chứ không chỉ để minh hoạ.
+
+\textbf{Vì sao cần cả hai lớp xử lý.} Speed layer trả lời Q1--Q5 trong vòng vài giây nhưng chỉ nhìn thấy một cửa sổ dữ liệu gần đây, và phải loại bỏ những sự kiện đến quá trễ. Batch layer nhìn thấy toàn bộ lịch sử và tính lại chính xác, nhưng chạy theo lô hằng đêm. Ghép hai lớp cho phép vừa có số liệu tức thời vừa có số liệu đúng. Job đối soát đo được khoảng chênh lệch giữa hai lớp.
+
+\subsection{1.3 Phạm vi và giới hạn}\label{phux1ea1m-vi-vuxe0-giux1edbi-hux1ea1n}
+
+\textbf{Trong phạm vi:}
+
+\begin{itemize}
+\tightlist
+\item
+  Nạp dữ liệu từ ba nguồn: CSV lịch sử, luồng Kafka và PostgreSQL.
+\item
+  Speed layer với năm job streaming và batch layer với các tầng bronze, silver, gold.
+\item
+  Sáu bài toán phân tích nâng cao: dự đoán mua, gợi ý, phân khúc, đồ thị, chuỗi thời gian, thống kê.
+\item
+  Serving layer: bảng Cassandra, top-K trên Redis, view Lambda trên Trino, API gợi ý, dashboard.
+\item
+  Triển khai trên Kubernetes, giám sát, kiểm thử tự động, kịch bản chaos và sao lưu.
+\end{itemize}
+
+\textbf{Giới hạn:}
+
+\begin{itemize}
+\tightlist
+\item
+  Dữ liệu là của một sàn nước ngoài giai đoạn 2019--2020. Kết luận nghiệp vụ chỉ mang tính minh hoạ.
+\item
+  Luồng thời gian thực được phát lại từ dữ liệu lịch sử, không phải lưu lượng thật. Bù lại, nhóm biết trước ``đáp án đúng'', nên đo được chính xác sai lệch của speed layer và bơm lỗi có kiểm soát để kiểm thử.
+\item
+  Cụm chạy trên 2--3 laptop nối với nhau qua Tailscale. Số đo hiệu năng mang tính tương đối, dùng để so sánh các phương án với nhau, không phải để so với hệ thống sản xuất.
+\item
+  Không bật Kerberos và TLS nội cụm vì vượt phạm vi môn học. Đường truyền giữa các máy được mã hoá ở tầng mạng (WireGuard của Tailscale). Các biện pháp bảo mật đã áp dụng được trình bày ở Bài học 10.
+\item
+  Mô hình ML được đánh giá trên dữ liệu mẫu tổng hợp. Chỉ số trên dữ liệu thật cần đo lại trên cụm.
+\end{itemize}
+

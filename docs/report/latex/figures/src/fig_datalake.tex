@@ -1,0 +1,41 @@
+% Hình 2.2 — Luồng dữ liệu qua ba tầng của data lake (trái sang phải, bước đánh số).
+\documentclass[border=4pt]{standalone}
+\input{figstyle}
+\begin{document}
+\begin{tikzpicture}[
+  tier/.style={box=#1, minimum width=2.85cm, minimum height=2.3cm, align=center, anchor=north},
+  ttl/.style={font=\footnotesize\bfseries},
+]
+% ---------- các tầng ----------
+\node[tier=srcB, fill=srcF] (raw) at (1.45,0)
+  {{\bfseries raw}\\[2pt]\tr{CSV REES46}{REES46 CSV}\\\tr{(tải nguyên gốc)}{(as downloaded)}};
+\node[tier=kafB, fill=kafF] (bronze) at (5.0,0)
+  {{\bfseries BRONZE}\\{\scriptsize\itshape \tr{bất biến}{immutable}}\\[2pt]\texttt{events\_batch}\\\texttt{events\_stream}};
+\node[tier=batB, fill=batF] (silver) at (8.55,0)
+  {{\bfseries SILVER}\\{\scriptsize\itshape \tr{đã làm sạch}{cleaned}}\\[2pt]\texttt{events}\\\texttt{dim\_product}\\\texttt{dim\_user}\\\texttt{dim\_promotion}};
+\node[tier=srvB, fill=srvF] (gold) at (12.1,0)
+  {{\bfseries GOLD}\\{\scriptsize\itshape \tr{tổng hợp, ML}{aggregates, ML}}\\[2pt]\tr{KPI ngày, phễu}{daily KPIs, funnel}\\RFM, \tr{phân khúc}{segments}\\\tr{top sản phẩm}{top products}\\\tr{gợi ý}{recommendations}};
+\node[tier=appB, fill=appF, minimum width=2.4cm] (srv) at (15.45,0)
+  {{\bfseries \tr{PHỤC VỤ}{SERVING}}\\[2pt]Trino\\Superset\\Cassandra\\FastAPI};
+
+% ---------- cách ly ----------
+\node[box=errB, fill=errF, minimum width=2.85cm, anchor=north] (quar) at (8.55,-3.15)
+  {\texttt{events\_quarantine}\\{\scriptsize \tr{dòng lỗi, giữ lại để kiểm tra}{bad rows, kept for audit}}};
+
+% ---------- mũi tên + số bước ----------
+\foreach \a/\b/\n in {raw/bronze/1, bronze/silver/2, silver/gold/3, gold/srv/4} {
+  \draw[arr] ([yshift=-1.15cm]\a.north east) -- ([yshift=-1.15cm]\b.north west)
+     node[num, midway, above=1pt] {\n};
+}
+\draw[arr, dashed, draw=errB] ($(bronze.north east)!0.5!(silver.north west)+(0,-1.15)$) |- (quar.west);
+\node[num, draw=errB, text=errB, right=3pt] at (6.775,-2.75) {2b};
+
+% ---------- chú giải ----------
+\node[anchor=north west, align=left, text width=16.4cm, font=\footnotesize] at (0.05,-4.3) {%
+  \textbf{1}\ \ \tr{Nạp nguyên trạng, thêm \texttt{event\_id}, phân vùng theo \texttt{event\_date}.}{Load as is, add \texttt{event\_id}, partition by \texttt{event\_date}.}\\
+  \textbf{2}\ \ \tr{Kiểm tra chất lượng, khử trùng theo \texttt{event\_id}, băm \texttt{user\_id} (SHA-256 + salt), tách danh mục, gắn khuyến mãi.}{Validate, deduplicate by \texttt{event\_id}, hash \texttt{user\_id} (SHA-256 + salt), split categories, attach promotions.}\\
+  \textbf{2b}\ \ \tr{Dòng vi phạm luật chất lượng được cách ly, không xoá.}{Rows that break a quality rule are quarantined, not deleted.}\\
+  \textbf{3}\ \ \tr{Window, pivot/unpivot, rollup, UDF/UDAF, join tối ưu, MLlib, GraphFrames.}{Window functions, pivot/unpivot, rollup, UDF/UDAF, tuned joins, MLlib, GraphFrames.}\\
+  \textbf{4}\ \ \tr{Trino đọc trực tiếp gold; kết quả gợi ý và hồ sơ khách được xuất sang Cassandra cho API.}{Trino reads gold directly; recommendations and profiles are exported to Cassandra for the API.}};
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,42 @@
+\section*{Phụ lục A. Phân công công việc}\label{phux1ee5-lux1ee5c-a.-phuxe2n-cuxf4ng-cuxf4ng-viux1ec7c}
+\addcontentsline{toc}{section}{Phụ lục A. Phân công công việc}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\caption{Bảng A.1. Phân công (điền họ tên)}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Thành viên
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Vai trò
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Đóng góp chính
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bài học phụ trách
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Thành viên
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Vai trò
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Đóng góp chính
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bài học phụ trách
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+{[}Thành viên 1{]} & Nền tảng và thu nhận dữ liệu & Cụm k3s, Kafka, PostgreSQL, Hive Metastore, Trino, Airflow, Superset (triển khai), replayer và bơm lỗi, MapReduce, bảo mật, CI & 1, 5, 10 \\
+{[}Thành viên 2{]} & Batch layer & Thư viện dùng chung, silver và gold, UDF/UDAF, tối ưu Spark, DAG Airflow, đối soát, gom file nhỏ, mở rộng quy mô & 2, 4, 6 \\
+{[}Thành viên 3{]} & Speed layer & Image Spark và Spark Operator, các job Structured Streaming, sink idempotent, phân phiên, chấm điểm thời gian thực & 3, 11 \\
+{[}Thành viên 4{]} & ML và phân tích & HDFS, EDA, MLlib, GraphFrames, chuỗi thời gian, thống kê, dashboard Superset & 8 \\
+{[}Thành viên 5{]} & Serving, giám sát, kiểm thử & Cassandra, Redis, view Lambda trên Trino, API, Prometheus/Grafana/Loki, khung kiểm thử, chaos & 7, 9 \\
+\end{longtable}
+

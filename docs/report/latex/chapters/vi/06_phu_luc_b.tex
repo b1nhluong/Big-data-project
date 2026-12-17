@@ -1,0 +1,30 @@
+\section*{Phụ lục B. Hướng dẫn chạy lại}\label{phux1ee5-lux1ee5c-b.-hux1b0ux1edbng-dux1eabn-chux1ea1y-lux1ea1i}
+\addcontentsline{toc}{section}{Phụ lục B. Hướng dẫn chạy lại}
+
+Chạy trên một máy, không cần Kubernetes (Python 3.11, Java 17, khoảng 6 GB RAM trống):
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ExtensionTok{python} \AttributeTok{{-}m}\NormalTok{ venv .venv }\KeywordTok{\&\&} \BuiltInTok{source}\NormalTok{ .venv/bin/activate}
+\ExtensionTok{pip}\NormalTok{ install }\AttributeTok{{-}r}\NormalTok{ requirements{-}dev.txt}
+\FunctionTok{make}\NormalTok{ test              }\CommentTok{\# 42 test: unit + integration}
+\CommentTok{\# sinh dữ liệu mẫu → toàn bộ pipeline → docs/results.md}
+\FunctionTok{make}\NormalTok{ local{-}pipeline}
+\FunctionTok{make}\NormalTok{ api{-}local         }\CommentTok{\# API tại http://localhost:8000/docs}
+\end{Highlighting}
+\end{Shaded}
+
+Triển khai lên cụm k3s (chi tiết trong \texttt{docs/\allowbreak{}runbook.\allowbreak{}md}):
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\CommentTok{\# máy thứ nhất; các máy khác chạy join{-}agent.sh}
+\FunctionTok{bash}\NormalTok{ infra/k3s/install{-}server.sh}
+\FunctionTok{make}\NormalTok{ helm{-}repos images images{-}k3s}
+\CommentTok{\# chép bản mẫu rồi điền mật khẩu}
+\BuiltInTok{cd}\NormalTok{ infra/k8s/security }\KeywordTok{\&\&} \FunctionTok{cp}\NormalTok{ secrets.example.yaml secrets.yaml }\KeywordTok{\&\&} \BuiltInTok{cd} \AttributeTok{{-}}
+\FunctionTok{make}\NormalTok{ k8s{-}core k8s{-}compute k8s{-}monitoring k8s{-}serving}
+\FunctionTok{make}\NormalTok{ load{-}history trino{-}tables streaming{-}up replay}
+\end{Highlighting}
+\end{Shaded}
+
