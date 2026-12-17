@@ -1,0 +1,43 @@
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+metadata:
+  name: batch-smoke
+  namespace: compute
+  labels: {app: shoppulse, layer: batch, scope: smoke-a}
+spec:
+  type: Python
+  pythonVersion: "3"
+  mode: cluster
+  image: shoppulse/spark:1.0-ab
+  imagePullPolicy: IfNotPresent
+  mainApplicationFile: local:///opt/shoppulse/batch/silver.py
+  arguments: []
+  sparkVersion: "3.5.7"
+  restartPolicy: {type: Never}
+  sparkConf:
+    "spark.sql.shuffle.partitions": "4"
+    "spark.hadoop.fs.defaultFS": "hdfs://hdfs-namenode.storage.svc.cluster.local:8020"
+  driver:
+    cores: 1
+    coreRequest: "500m"
+    coreLimit: "1"
+    memory: 1g
+    serviceAccount: spark
+    env:
+      - {name: SHOPPULSE_PROFILE, value: k8s}
+      - {name: SHOPPULSE_HIVE_METASTORE_URI, value: "null"}
+      - {name: PYTHONPATH, value: /opt/shoppulse}
+      - {name: HADOOP_USER_NAME, value: spark}
+      - name: PII_SALT
+        valueFrom: {secretKeyRef: {name: shoppulse-secrets, key: PII_SALT}}
+  executor:
+    instances: 1
+    cores: 1
+    coreRequest: "500m"
+    coreLimit: "1"
+    memory: 1g
+    env:
+      - {name: SHOPPULSE_PROFILE, value: k8s}
+      - {name: SHOPPULSE_HIVE_METASTORE_URI, value: "null"}
+      - {name: PYTHONPATH, value: /opt/shoppulse}
+      - {name: HADOOP_USER_NAME, value: spark}

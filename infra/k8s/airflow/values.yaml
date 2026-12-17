@@ -1,14 +1,16 @@
-# [TV2] helm install airflow apache-airflow/airflow -n compute -f infra/k8s/airflow/values.yaml
+# [TV2] helm install airflow apache-airflow/airflow -n orchestration -f infra/k8s/airflow/values.yaml
 executor: KubernetesExecutor
 defaultAirflowTag: "2.10.5"
 dags:
   gitSync:
     enabled: true
-    repo: https://github.com/<NHOM>/shoppulse.git     # TODO: đổi thành repo của nhóm
-    branch: main
-    subPath: ""
+    repo: https://github.com/b1nhluong/Big-data-project.git
+    branch: main  # make k8s-airflow yêu cầu SHA và ghi đè ref/rev
+    subPath: "airflow/dags"
     wait: 60
 extraEnv: |
+  - name: AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION
+    value: "True"
   - name: AIRFLOW__CORE__LOAD_EXAMPLES
     value: "False"
   - name: AIRFLOW_CONN_KUBERNETES_DEFAULT

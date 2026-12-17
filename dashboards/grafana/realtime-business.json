@@ -1,0 +1,124 @@
+{
+  "uid": "shoppulse-realtime",
+  "title": "ShopPulse — Kinh doanh realtime (speed layer)",
+  "tags": [
+    "shoppulse"
+  ],
+  "timezone": "browser",
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Doanh thu/phút — điện tử (hôm nay)",
+      "datasource": {
+        "type": "hadesarchitect-cassandra-datasource",
+        "uid": "Cassandra"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "Cassandra"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT cat_l1, revenue, window_start FROM shoppulse.kpi_minute WHERE day = todate(now()) AND cat_l1 = 'electronics'"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Lượt xem/phút — điện tử",
+      "datasource": {
+        "type": "hadesarchitect-cassandra-datasource",
+        "uid": "Cassandra"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "Cassandra"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT cat_l1, views, window_start FROM shoppulse.kpi_minute WHERE day = todate(now()) AND cat_l1 = 'electronics'"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Cảnh báo bỏ giỏ mới nhất",
+      "datasource": {
+        "type": "hadesarchitect-cassandra-datasource",
+        "uid": "Cassandra"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "Cassandra"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT event_ts, session_id, detail FROM shoppulse.alerts_by_day WHERE day = todate(now()) AND alert_type = 'alert_cart_abandoned' LIMIT 50"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Nghi vấn bot",
+      "datasource": {
+        "type": "hadesarchitect-cassandra-datasource",
+        "uid": "Cassandra"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "Cassandra"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT event_ts, session_id, detail FROM shoppulse.alerts_by_day WHERE day = todate(now()) AND alert_type = 'alert_bot' LIMIT 50"
+        }
+      ]
+    }
+  ]
+}

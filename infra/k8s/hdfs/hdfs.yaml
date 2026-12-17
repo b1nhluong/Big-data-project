@@ -119,7 +119,8 @@ apiVersion: batch/v1
 kind: Job
 metadata: {name: hdfs-init, namespace: storage}
 spec:
-  backoffLimit: 10
+  backoffLimit: 3
+  activeDeadlineSeconds: 540
   template:
     spec:
       restartPolicy: OnFailure
@@ -133,12 +134,14 @@ spec:
             - |
               set -e
               until hdfs dfsadmin -report | grep -q "Live datanodes (3)"; do echo "chờ DataNode..."; sleep 5; done
-              hdfs dfs -mkdir -p /shoppulse/raw /shoppulse/lake /shoppulse/checkpoints /shoppulse/models /shoppulse/warehouse
+              hdfs dfs -mkdir -p /shoppulse/raw /shoppulse/replay /shoppulse/lake/gold /shoppulse/checkpoints /shoppulse/models /shoppulse/warehouse
               hdfs dfs -chown -R spark:shoppulse /shoppulse
               hdfs dfs -chmod -R 750 /shoppulse
               hdfs dfs -setfacl -R -m user:trino:r-x,user:hive:r-x /shoppulse/lake
               hdfs dfs -setfacl -R -m default:user:trino:r-x,default:user:hive:r-x /shoppulse/lake
-              hdfs dfs -chmod 700 /shoppulse/raw      # bronze/raw chứa user_id gốc: chỉ Spark
+              hdfs dfs -chmod 700 /shoppulse/raw /shoppulse/replay      # bronze/raw chứa user_id gốc: chỉ Spark
+              hdfs dfsadmin -allowSnapshot /shoppulse/lake/gold
+              hdfs dfsadmin -allowSnapshot /shoppulse/models
               hdfs dfs -ls -R /shoppulse | head -20
           volumeMounts: [{name: conf, mountPath: /etc/hadoop-conf}]
       volumes: [{name: conf, configMap: {name: hadoop-config}}]

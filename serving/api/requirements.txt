@@ -1,0 +1,8 @@
+fastapi==0.115.*
+uvicorn[standard]==0.32.*
+cassandra-driver==3.29.*
+redis==5.*
+prometheus-client==0.21.*
+pyyaml==6.*
+pandas==2.2.*
+pyarrow==17.*

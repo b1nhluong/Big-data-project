@@ -1,0 +1,43 @@
+# [TV4] API gợi ý: 2 bản sao, HPA theo CPU (thí nghiệm scaling tuần 9)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: shoppulse-api, namespace: serving}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: shoppulse-api}}
+  template:
+    metadata:
+      labels: {app: shoppulse-api}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+        - name: api
+          image: shoppulse/api:1.0
+          env:
+            - {name: SHOPPULSE_PROFILE, value: k8s}
+            - {name: CASSANDRA_USERNAME, valueFrom: {secretKeyRef: {name: shoppulse-secrets, key: CASSANDRA_READER_USER}}}
+            - {name: CASSANDRA_PASSWORD, valueFrom: {secretKeyRef: {name: shoppulse-secrets, key: CASSANDRA_READER_PASSWORD}}}
+            - {name: REDIS_PASSWORD, valueFrom: {secretKeyRef: {name: shoppulse-secrets, key: REDIS_PASSWORD}}}
+            - {name: PII_SALT, valueFrom: {secretKeyRef: {name: shoppulse-secrets, key: PII_SALT}}}
+          ports: [{name: http, containerPort: 8000}]
+          readinessProbe: {httpGet: {path: /health, port: 8000}, periodSeconds: 10}
+          livenessProbe: {httpGet: {path: /health, port: 8000}, periodSeconds: 20, failureThreshold: 5}
+          resources: {requests: {cpu: 200m, memory: 256Mi}, limits: {cpu: "1", memory: 512Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: shoppulse-api, namespace: serving, labels: {app: shoppulse-api}}
+spec:
+  selector: {app: shoppulse-api}
+  ports: [{name: http, port: 80, targetPort: 8000}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: shoppulse-api, namespace: serving}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: shoppulse-api}
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource: {name: cpu, target: {type: Utilization, averageUtilization: 60}}

@@ -1,0 +1,51 @@
+# [TV3] Cảnh báo — ngưỡng chọn từ benchmark tuần 9 (docs/benchmarks.md)
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata: {name: shoppulse-alerts, namespace: monitoring}
+spec:
+  groups:
+    - name: shoppulse.streaming
+      rules:
+        - alert: KafkaConsumerLagHigh
+          expr: sum by (consumergroup) (kafka_consumergroup_lag{topic="shoppulse.events"}) > 50000
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "Consumer group {{ $labels.consumergroup }} tụt lại {{ $value }} bản ghi"
+            runbook: "docs/runbook.md#consumer-lag"
+        - alert: StreamingBatchTooSlow
+          expr: shoppulse_stream_batch_duration_ms > 30000
+          for: 5m
+          labels: {severity: warning}
+          annotations: {summary: "Micro-batch {{ $labels.query }} mất > 30 s — không theo kịp trigger"}
+        - alert: StreamingStalled
+          expr: changes(shoppulse_stream_batch_id[10m]) == 0
+          for: 5m
+          labels: {severity: critical}
+          annotations: {summary: "Query {{ $labels.query }} không tạo batch mới trong 10 phút"}
+        - alert: LateEventsDropped
+          expr: rate(shoppulse_stream_rows_dropped_by_watermark_total[5m]) > 1
+          for: 10m
+          labels: {severity: info}
+          annotations: {summary: "Sự kiện đến trễ hơn watermark đang bị loại ({{ $value }}/s)"}
+    - name: shoppulse.platform
+      rules:
+        - alert: KafkaUnderReplicatedPartitions
+          expr: sum(kafka_server_replicamanager_underreplicatedpartitions) > 0
+          for: 2m
+          labels: {severity: critical}
+          annotations: {summary: "Có partition thiếu bản sao — một broker có thể đã chết"}
+        - alert: PodRestartingOften
+          expr: increase(kube_pod_container_status_restarts_total{namespace=~"kafka|storage|compute|serving"}[15m]) > 2
+          labels: {severity: warning}
+          annotations: {summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} restart liên tục"}
+        - alert: ApiLatencyHigh
+          expr: histogram_quantile(0.95, sum by (le) (rate(shoppulse_api_latency_seconds_bucket[5m]))) > 0.25
+          for: 5m
+          labels: {severity: warning}
+          annotations: {summary: "p95 độ trễ API > 250 ms"}
+        - alert: CircuitBreakerOpen
+          expr: shoppulse_circuit_breaker_state == 1
+          for: 1m
+          labels: {severity: critical}
+          annotations: {summary: "Circuit breaker cho {{ $labels.backend }} đang OPEN — API suy giảm hoặc fail-fast"}

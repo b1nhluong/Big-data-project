@@ -1,0 +1,31 @@
+# [TV3] helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring -f <file này>
+# Gọn cho laptop: tắt Alertmanager HA, giữ 3 ngày metric.
+prometheus:
+  prometheusSpec:
+    retention: 3d
+    resources: {requests: {memory: 512Mi}, limits: {memory: 1Gi}}
+    # nhận PodMonitor/ServiceMonitor/PrometheusRule ở mọi namespace, không cần label release
+    podMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+alertmanager:
+  alertmanagerSpec: {resources: {requests: {memory: 64Mi}}}
+grafana:
+  adminPassword: "CHANGE_ME"
+  plugins: [hadesarchitect-cassandra-datasource]
+  sidecar:
+    dashboards: {enabled: true, label: grafana_dashboard, searchNamespace: ALL}
+  additionalDataSources:
+    - name: Cassandra
+      type: hadesarchitect-cassandra-datasource
+      url: cassandra.storage.svc.cluster.local:9042
+      jsonData: {keyspace: shoppulse, consistency: ONE, user: dashboard_reader}
+      secureJsonData: {password: "CHANGE_ME"}
+    - name: Loki
+      type: loki
+      access: proxy
+      url: http://loki.monitoring.svc.cluster.local:3100
+      jsonData:
+        maxLines: 1000
+kube-state-metrics: {resources: {requests: {memory: 64Mi}}}
+nodeExporter: {enabled: true}

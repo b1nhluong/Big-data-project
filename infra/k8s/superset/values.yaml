@@ -1,0 +1,18 @@
+# [TV4] helm install superset superset/superset -n serving -f infra/k8s/superset/values.yaml
+# Kết nối Trino: trino://superset@trino.serving.svc.cluster.local:8080/hive
+bootstrapScript: |
+  #!/bin/bash
+  pip install --no-cache-dir "trino[sqlalchemy]==0.330.0"
+configOverrides:
+  secret: |
+    SECRET_KEY = __import__("os").environ["SUPERSET_SECRET_KEY"]
+extraEnvRaw:
+  - name: SUPERSET_SECRET_KEY
+    valueFrom: {secretKeyRef: {name: superset-shoppulse, key: SECRET_KEY}}
+supersetNode:
+  resources: {requests: {cpu: 100m, memory: 768Mi}, limits: {memory: 1Gi}}
+supersetWorker:
+  replicaCount: 0
+redis: {enabled: true}
+postgresql:
+  primary: {resources: {requests: {memory: 256Mi}}}

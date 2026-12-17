@@ -1,0 +1,25 @@
+# [TV5] Promtail DaemonSet (chart chính thức grafana/promtail) gom log JSON từ mọi pod
+# trong cụm ShopPulse và đẩy trực tiếp về service Loki SingleBinary (loki.monitoring:3100).
+#
+#   helm upgrade --install promtail grafana/promtail -n monitoring -f infra/k8s/monitoring/promtail-values.yaml
+config:
+  clients:
+    - url: http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push
+  snippets:
+    pipelineStages:
+      - cri: {}
+      - json:
+          expressions:
+            level: level
+            logger: logger
+            event: event
+            route: route
+            status: status
+      - labels:
+          level:
+          logger:
+          event:
+
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {cpu: 200m, memory: 128Mi}

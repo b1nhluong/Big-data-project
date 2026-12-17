@@ -24,6 +24,13 @@ CREATE TABLE IF NOT EXISTS kpi_minute (
   AND compaction = {'class': 'TimeWindowCompactionStrategy',
                     'compaction_window_unit': 'DAYS', 'compaction_window_size': 1};
 
+-- Q1b: bảng tổng hợp lũy kế theo danh mục (Structured Streaming complete mode, ~15 dòng)
+CREATE TABLE IF NOT EXISTS category_summary_live (
+  cat_l1 text PRIMARY KEY,
+  views bigint, carts bigint, purchases bigint, revenue double,
+  conversion_rate double, updated_at timestamp
+);
+
 -- Q2: top sản phẩm hot theo cửa sổ (lịch sử; bản mới nhất nằm ở Redis)
 CREATE TABLE IF NOT EXISTS trending_by_window (
   day date, window_end timestamp, rank int, product_id bigint, score double, views bigint,

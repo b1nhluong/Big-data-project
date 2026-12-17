@@ -1,0 +1,20 @@
+# [TV1] Chạy 2 job Hadoop Streaming (mapreduce/run_hadoop.sh) trên dữ liệu HDFS thật
+apiVersion: batch/v1
+kind: Job
+metadata: {name: mapreduce-coview, namespace: storage}
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: hadoop
+          image: shoppulse/hadoop-python:3.4.1        # shoppulse/hadoop + mã mapreduce (infra/docker/hadoop-python)
+          env:
+            - {name: HADOOP_USER_NAME, value: spark}
+            - {name: HADOOP_CONF_DIR, value: /etc/hadoop-conf}
+            - {name: MIN_SUPPORT, value: "2"}
+          command: ["bash", "/opt/shoppulse/mapreduce/run_hadoop.sh"]
+          resources: {requests: {cpu: "1", memory: 2Gi}, limits: {memory: 3Gi}}
+          volumeMounts: [{name: conf, mountPath: /etc/hadoop-conf}]
+      volumes: [{name: conf, configMap: {name: hadoop-config}}]

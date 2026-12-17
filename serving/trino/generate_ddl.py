@@ -5,8 +5,8 @@ Tránh gõ tay kiểu dữ liệu sai lệch với file. Chạy sau khi pipeline
 """
 from pathlib import Path
 
-import pyarrow.dataset as ds
 import pyarrow as pa
+import pyarrow.dataset as ds
 
 from shoppulse.config import load_config
 
@@ -21,6 +21,10 @@ TABLES = {  # tên bảng -> (tầng, cột partition)
     "revenue_forecast": ("gold", None), "reconciliation": ("gold", None),
 }
 HDFS_LAKE = "hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/lake"
+
+
+def quote_ident(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
 
 
 def trino_type(t: pa.DataType) -> str:
@@ -41,7 +45,7 @@ def trino_type(t: pa.DataType) -> str:
     if pa.types.is_list(t):
         return f"array({trino_type(t.value_type)})"
     if pa.types.is_struct(t):
-        return "row(" + ", ".join(f"{f.name} {trino_type(f.type)}" for f in t) + ")"
+        return "row(" + ", ".join(f"{quote_ident(f.name)} {trino_type(f.type)}" for f in t) + ")"
     raise TypeError(t)
 
 
@@ -55,7 +59,7 @@ def main() -> None:
             continue
         schema = ds.dataset(path, format="parquet", partitioning="hive").schema
         cols = [f for f in schema if f.name != part] + ([schema.field(part)] if part else [])
-        body = ",\n".join(f"  {f.name} {'date' if f.name == part else trino_type(f.type)}" for f in cols)
+        body = ",\n".join(f"  {quote_ident(f.name)} {'date' if f.name == part else trino_type(f.type)}" for f in cols)
         props = [f"external_location = '{HDFS_LAKE}/{layer}/{name}'", "format = 'PARQUET'"]
         if part:
             props.append(f"partitioned_by = ARRAY['{part}']")

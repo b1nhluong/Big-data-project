@@ -1,0 +1,17 @@
+# Inputs, git history, Python environments, and local secrets must never reach images.
+.git
+.venv
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.DS_Store
+.env
+**/.env
+data
+results
+**/secrets.yaml
+docs
+tests
+infra/k8s
+benchmarks/results

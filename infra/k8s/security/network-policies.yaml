@@ -1,0 +1,45 @@
+# [TV1] NetworkPolicy: mặc định chặn mọi kết nối VÀO namespace dữ liệu, chỉ mở đúng luồng cần.
+# k3s có sẵn network policy controller; kind (kindnet) KHÔNG thực thi NetworkPolicy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny-ingress, namespace: storage}
+spec: {podSelector: {}, policyTypes: [Ingress]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-from-app-tiers, namespace: storage}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {shoppulse/tier: storage}}     # nội bộ (DataNode<->NameNode, gossip Cassandra)
+        - namespaceSelector: {matchLabels: {shoppulse/tier: compute}}     # Spark, Airflow
+        - namespaceSelector: {matchLabels: {shoppulse/tier: serving}}     # Trino, API, Hive Metastore
+        - namespaceSelector: {matchLabels: {shoppulse/tier: monitoring}}  # Prometheus scrape
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny-ingress, namespace: kafka}
+spec: {podSelector: {}, policyTypes: [Ingress]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-kafka-clients, namespace: kafka}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {shoppulse/tier: ingestion}}   # broker <-> broker, operator
+        - namespaceSelector: {matchLabels: {shoppulse/tier: compute}}
+        - namespaceSelector: {matchLabels: {shoppulse/tier: monitoring}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: api-public, namespace: serving}
+spec:
+  podSelector: {matchLabels: {app: shoppulse-api}}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: 8000, protocol: TCP}]

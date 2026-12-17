@@ -1,5 +1,5 @@
 # [TV1] Image Spark của ShopPulse: Spark 3.5.7 + Python deps + connector JAR + mã nguồn.
-#   docker build -f infra/docker/spark/Dockerfile -t shoppulse/spark:1.0 .
+#   docker build -f infra/docker/spark/Dockerfile -t shoppulse/spark:1.0-ab .
 # JAR được tải sẵn lúc build (không dùng --packages lúc chạy -> khởi động nhanh, không phụ thuộc mạng).
 FROM apache/spark:3.5.7-scala2.12-java17-python3-ubuntu
 USER root
@@ -12,6 +12,7 @@ RUN set -eux; cd /opt/spark/jars; for j in \
     org/apache/spark/spark-avro_2.12/3.5.7/spark-avro_2.12-3.5.7.jar \
     com/datastax/spark/spark-cassandra-connector-assembly_2.12/3.5.1/spark-cassandra-connector-assembly_2.12-3.5.1.jar \
     io/graphframes/graphframes-spark3_2.12/0.12.2/graphframes-spark3_2.12-0.12.2.jar \
+    io/graphframes/graphframes-graphx-spark3_2.12/0.12.2/graphframes-graphx-spark3_2.12-0.12.2.jar \
     org/postgresql/postgresql/42.7.4/postgresql-42.7.4.jar ; do \
       curl -fsSLO "$MAVEN/$j"; done
 COPY requirements.txt /tmp/requirements.txt

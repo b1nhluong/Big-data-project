@@ -1,0 +1,140 @@
+# [TV1 + TV5] Sao lưu định kỳ hằng ngày (03:00 UTC) — phục vụ Backup & Disaster Recovery (Lesson 11).
+#   1. PostgreSQL: pg_dump bảng khuyến mãi + Hive Metastore metadata -> PVC sao lưu, giữ 7 bản.
+#   2. HDFS: chạy với uid 1000 (superuser HDFS, khớp NameNode) + hadoop-config; bật/tạo snapshot
+#      cho /shoppulse/lake/gold và /shoppulse/models (không nuốt lỗi bằng `|| true`).
+#   3. Cassandra: dùng ServiceAccount tối thiểu gọi `nodetool snapshot` trên 3 pod cassandra-0..2
+#      (hard-link SSTable, không chặn luồng ghi).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: shoppulse-backups
+  namespace: storage
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: shoppulse-backup
+  namespace: storage
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: shoppulse-cassandra-snapshot
+  namespace: storage
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    resourceNames: ["cassandra-0", "cassandra-1", "cassandra-2"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    resourceNames: ["cassandra-0", "cassandra-1", "cassandra-2"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: shoppulse-cassandra-snapshot
+  namespace: storage
+subjects:
+  - kind: ServiceAccount
+    name: shoppulse-backup
+    namespace: storage
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: shoppulse-cassandra-snapshot
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: shoppulse-daily-backup
+  namespace: storage
+  labels: {app: shoppulse, role: backup}
+spec:
+  schedule: "0 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          serviceAccountName: shoppulse-backup
+          restartPolicy: OnFailure
+          containers:
+            - name: postgres-backup
+              image: postgres:16-alpine
+              env:
+                - {name: PGHOST, value: postgres.storage.svc.cluster.local}
+                - {name: PGUSER, value: shoppulse}
+                - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: shoppulse-secrets, key: POSTGRES_PASSWORD}}}
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  STAMP=$(date -u +%Y%m%d)
+                  mkdir -p /backups/postgres
+                  pg_dump -Fc -d shoppulse -f "/backups/postgres/shoppulse-${STAMP}.dump"
+                  pg_dump -Fc -d metastore -f "/backups/postgres/metastore-${STAMP}.dump"
+                  find /backups/postgres -name "*.dump" -mtime +7 -delete
+                  echo "Backup PostgreSQL hoàn tất: ${STAMP}"
+              volumeMounts:
+                - {name: backups, mountPath: /backups}
+            - name: hdfs-snapshot
+              image: shoppulse/hadoop:3.4.1
+              securityContext:
+                runAsUser: 1000
+              env:
+                - {name: HADOOP_CONF_DIR, value: /etc/hadoop-conf}
+              command:
+                - /bin/bash
+                - -c
+                - |
+                  set -euo pipefail
+                  STAMP=$(date -u +%Y%m%d)
+                  SNAP="snap-${STAMP}"
+                  for dir in /shoppulse/lake/gold /shoppulse/models; do
+                    hdfs dfs -test -d "${dir}"
+                    hdfs dfsadmin -allowSnapshot "${dir}"
+                    if hdfs dfs -test -d "${dir}/.snapshot/${SNAP}"; then
+                      echo "Snapshot HDFS đã tồn tại, bỏ qua: ${dir}/.snapshot/${SNAP}"
+                    else
+                      hdfs dfs -createSnapshot "${dir}" "${SNAP}"
+                      echo "Đã tạo HDFS snapshot: ${dir}/.snapshot/${SNAP}"
+                    fi
+                  done
+              volumeMounts:
+                - {name: hadoop-conf, mountPath: /etc/hadoop-conf}
+            - name: cassandra-snapshot
+              # registry.k8s.io/kubectl không có /bin/sh và grep; alpine/k8s có sẵn kubectl + shell.
+              image: alpine/k8s:1.31.4
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  STAMP=$(date -u +%Y%m%d)
+                  SNAP="snap-${STAMP}"
+                  for pod in cassandra-0 cassandra-1 cassandra-2; do
+                    if kubectl -n storage exec "${pod}" -- nodetool listsnapshots | grep -q "^${SNAP}[[:space:]]"; then
+                      echo "Snapshot Cassandra đã tồn tại trên ${pod}: ${SNAP}"
+                    else
+                      kubectl -n storage exec "${pod}" -- nodetool snapshot -t "${SNAP}" shoppulse
+                      echo "Đã tạo Cassandra snapshot trên ${pod}: ${SNAP}"
+                    fi
+                  done
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: shoppulse-backups
+            - name: hadoop-conf
+              configMap:
+                name: hadoop-config
