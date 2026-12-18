@@ -1,0 +1,82 @@
+Configured Capacity: 85050720256 (79.21 GB)
+Present Capacity: 26168314762 (24.37 GB)
+DFS Remaining: 26147639296 (24.35 GB)
+DFS Used: 20675466 (19.72 MB)
+DFS Used%: 0.08%
+Replicated Blocks:
+	Under replicated blocks: 0
+	Blocks with corrupt replicas: 0
+	Missing blocks: 0
+	Missing blocks (with replication factor 1): 0
+	Low redundancy blocks with highest priority to recover: 0
+	Pending deletion blocks: 0
+Erasure Coded Block Groups: 
+	Low redundancy block groups: 0
+	Block groups with corrupt internal blocks: 0
+	Missing block groups: 0
+	Low redundancy blocks with highest priority to recover: 0
+	Pending deletion blocks: 0
+
+-------------------------------------------------
+Live datanodes (3):
+
+Name: 10.42.0.26:9866 (hdfs-datanode-1.hdfs-datanode.storage.svc.cluster.local)
+Hostname: hdfs-datanode-1.hdfs-datanode.storage.svc.cluster.local
+Decommission Status : Normal
+Configured Capacity: 24883167232 (23.17 GB)
+DFS Used: 6895918 (6.58 MB)
+Non DFS Used: 20583208658 (19.17 GB)
+DFS Remaining: 4276285440 (3.98 GB)
+DFS Used%: 0.03%
+DFS Remaining%: 17.19%
+Configured Cache Capacity: 0 (0 B)
+Cache Used: 0 (0 B)
+Cache Remaining: 0 (0 B)
+Cache Used%: 100.00%
+Cache Remaining%: 0.00%
+Xceivers: 0
+Last contact: Fri Dec 18 16:40:22 UTC 2026
+Last Block Report: Fri Dec 18 16:16:38 UTC 2026
+Num of Blocks: 571
+
+
+Name: 10.42.1.15:9866 (hdfs-datanode-0.hdfs-datanode.storage.svc.cluster.local)
+Hostname: hdfs-datanode-0.hdfs-datanode.storage.svc.cluster.local
+Decommission Status : Normal
+Configured Capacity: 30083776512 (28.02 GB)
+DFS Used: 6891822 (6.57 MB)
+Non DFS Used: 20147926738 (18.76 GB)
+DFS Remaining: 9912180736 (9.23 GB)
+DFS Used%: 0.02%
+DFS Remaining%: 32.95%
+Configured Cache Capacity: 0 (0 B)
+Cache Used: 0 (0 B)
+Cache Remaining: 0 (0 B)
+Cache Used%: 100.00%
+Cache Remaining%: 0.00%
+Xceivers: 0
+Last contact: Fri Dec 18 16:40:22 UTC 2026
+Last Block Report: Fri Dec 18 16:14:09 UTC 2026
+Num of Blocks: 571
+
+
+Name: 10.42.3.23:9866 (hdfs-datanode-2.hdfs-datanode.storage.svc.cluster.local)
+Hostname: hdfs-datanode-2.hdfs-datanode.storage.svc.cluster.local
+Decommission Status : Normal
+Configured Capacity: 30083776512 (28.02 GB)
+DFS Used: 6887726 (6.57 MB)
+Non DFS Used: 18100938450 (16.86 GB)
+DFS Remaining: 11959173120 (11.14 GB)
+DFS Used%: 0.02%
+DFS Remaining%: 39.75%
+Configured Cache Capacity: 0 (0 B)
+Cache Used: 0 (0 B)
+Cache Remaining: 0 (0 B)
+Cache Used%: 100.00%
+Cache Remaining%: 0.00%
+Xceivers: 0
+Last contact: Fri Dec 18 16:40:20 UTC 2026
+Last Block Report: Fri Dec 18 16:14:21 UTC 2026
+Num of Blocks: 571
+
+

@@ -1,0 +1,79 @@
+26/12/18 11:40:44 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+26/12/18 11:40:50 INFO SparkContext: Running Spark version 3.5.7
+26/12/18 11:40:50 INFO SparkContext: OS info Linux, 6.8.0-155-generic, amd64
+26/12/18 11:40:50 INFO SparkContext: Java version 17.0.16
+26/12/18 11:40:50 INFO ResourceUtils: ==============================================================
+26/12/18 11:40:50 INFO ResourceUtils: No custom resources configured for spark.driver.
+26/12/18 11:40:50 INFO ResourceUtils: ==============================================================
+26/12/18 11:40:50 INFO SparkContext: Submitted application: shoppulse-bronze-sink
+26/12/18 11:40:50 INFO ResourceProfile: Default ResourceProfile created, executor resources: Map(cores -> name: cores, amount: 1, script: , vendor: , memory -> name: memory, amount: 1024, script: , vendor: , offHeap -> name: offHeap, amount: 0, script: , vendor: ), task resources: Map(cpus -> name: cpus, amount: 1.0)
+26/12/18 11:40:50 INFO ResourceProfile: Limiting resource is cpus at 1 tasks per executor
+26/12/18 11:40:50 INFO ResourceProfileManager: Added ResourceProfile id: 0
+26/12/18 11:40:51 INFO SecurityManager: Changing view acls to: spark
+26/12/18 11:40:51 INFO SecurityManager: Changing modify acls to: spark
+26/12/18 11:40:51 INFO SecurityManager: Changing view acls groups to: 
+26/12/18 11:40:51 INFO SecurityManager: Changing modify acls groups to: 
+26/12/18 11:40:51 INFO SecurityManager: SecurityManager: authentication disabled; ui acls disabled; users with view permissions: spark; groups with view permissions: EMPTY; users with modify permissions: spark; groups with modify permissions: EMPTY
+26/12/18 11:40:54 INFO Utils: Successfully started service 'sparkDriver' on port 7078.
+26/12/18 11:40:54 INFO SparkEnv: Registering MapOutputTracker
+26/12/18 11:40:54 INFO SparkEnv: Registering BlockManagerMaster
+26/12/18 11:40:55 INFO BlockManagerMasterEndpoint: Using org.apache.spark.storage.DefaultTopologyMapper for getting topology information
+26/12/18 11:40:55 INFO BlockManagerMasterEndpoint: BlockManagerMasterEndpoint up
+26/12/18 11:40:55 INFO SparkEnv: Registering BlockManagerMasterHeartbeat
+26/12/18 11:40:55 INFO DiskBlockManager: Created local directory at /var/data/spark-dffe4d82-a44b-4c7f-9044-653b62fa03cb/blockmgr-62e7f209-12ce-447a-8636-956d11ce944a
+26/12/18 11:40:55 INFO MemoryStore: MemoryStore started with capacity 413.9 MiB
+26/12/18 11:40:55 INFO SparkEnv: Registering OutputCommitCoordinator
+26/12/18 11:40:56 INFO JettyUtils: Start Jetty 0.0.0.0:4040 for SparkUI
+26/12/18 11:40:56 INFO Utils: Successfully started service 'SparkUI' on port 4040.
+26/12/18 11:40:57 INFO SparkKubernetesClientFactory: Auto-configuring K8S client using current context from users K8S config file
+26/12/18 11:41:11 INFO ExecutorPodsAllocator: Going to request 1 executors from Kubernetes for ResourceProfile Id: 0, target: 1, known: 0, sharedSlotFromPendingPods: 2147483647.
+26/12/18 11:41:11 INFO ExecutorPodsAllocator: Found 0 reusable PVCs from 0 PVCs
+26/12/18 11:41:12 INFO BasicExecutorFeatureStep: Decommissioning not enabled, skipping shutdown script
+26/12/18 11:41:16 INFO Utils: Successfully started service 'org.apache.spark.network.netty.NettyBlockTransferService' on port 7079.
+26/12/18 11:41:16 INFO NettyBlockTransferService: Server created on stream-bronze-sink-47a306a288f3ff2e-driver-svc.compute.svc 10.42.3.19:7079
+26/12/18 11:41:16 INFO BlockManager: Using org.apache.spark.storage.RandomBlockReplicationPolicy for block replication policy
+26/12/18 11:41:16 INFO BlockManagerMaster: Registering BlockManager BlockManagerId(driver, stream-bronze-sink-47a306a288f3ff2e-driver-svc.compute.svc, 7079, None)
+26/12/18 11:41:16 INFO BlockManagerMasterEndpoint: Registering block manager stream-bronze-sink-47a306a288f3ff2e-driver-svc.compute.svc:7079 with 413.9 MiB RAM, BlockManagerId(driver, stream-bronze-sink-47a306a288f3ff2e-driver-svc.compute.svc, 7079, None)
+26/12/18 11:41:16 INFO BlockManagerMaster: Registered BlockManager BlockManagerId(driver, stream-bronze-sink-47a306a288f3ff2e-driver-svc.compute.svc, 7079, None)
+26/12/18 11:41:16 INFO BlockManager: Initialized BlockManager: BlockManagerId(driver, stream-bronze-sink-47a306a288f3ff2e-driver-svc.compute.svc, 7079, None)
+26/12/18 11:41:19 INFO KubernetesClusterSchedulerBackend$KubernetesDriverEndpoint: No executor found for 10.42.0.16:37934
+26/12/18 11:41:20 INFO KubernetesClusterSchedulerBackend$KubernetesDriverEndpoint: Registered executor NettyRpcEndpointRef(spark-client://Executor) (10.42.0.16:37938) with ID 1,  ResourceProfileId 0
+26/12/18 11:41:20 INFO KubernetesClusterSchedulerBackend: SchedulerBackend is ready for scheduling beginning after reached minRegisteredResourcesRatio: 0.8
+26/12/18 11:41:21 INFO BlockManagerMasterEndpoint: Registering block manager 10.42.0.16:46613 with 413.9 MiB RAM, BlockManagerId(1, 10.42.0.16, 46613, None)
+2026-12-18 11:41:22,874 INFO shoppulse.streaming.metrics: Prometheus metrics tại :9108/metrics
+2026-12-18 11:41:33,279 INFO py4j.java_gateway: Callback Server Starting
+2026-12-18 11:41:33,294 INFO py4j.java_gateway: Socket listening on ('127.0.0.1', 34141)
+26/12/18 11:41:33 WARN KafkaSourceProvider: Kafka option 'kafka.group.id' has been set on this query, it is
+ not recommended to set this option. This option is unsafe to use since multiple concurrent
+ queries or sources using the same group id will interfere with each other as they are part
+ of the same consumer group. Restarted queries may also suffer interference from the
+ previous run having the same group id. The user should have only one query per group id,
+ and/or set the option 'kafka.session.timeout.ms' to be very small so that the Kafka
+ consumers from the previous query are marked dead by the Kafka group coordinator before the
+ restarted query starts running.
+    
+26/12/18 11:41:45 WARN ResolveWriteToStream: spark.sql.adaptive.enabled is not supported in streaming DataFrames/Datasets and will be disabled.
+2026-12-18 11:41:47,927 INFO py4j.clientserver: Python Server ready to receive messages
+2026-12-18 11:41:47,927 INFO py4j.clientserver: Received command c on object id p0
+2026-12-18 11:41:47,971 INFO shoppulse.streaming.metrics: Query bắt đầu: bronze_sink (1977db26-62cf-4418-a16e-f4cdf13bda88)
+26/12/18 11:41:48 WARN KafkaSourceProvider: Kafka option 'kafka.group.id' has been set on this query, it is
+ not recommended to set this option. This option is unsafe to use since multiple concurrent
+ queries or sources using the same group id will interfere with each other as they are part
+ of the same consumer group. Restarted queries may also suffer interference from the
+ previous run having the same group id. The user should have only one query per group id,
+ and/or set the option 'kafka.session.timeout.ms' to be very small so that the Kafka
+ consumers from the previous query are marked dead by the Kafka group coordinator before the
+ restarted query starts running.
+    
+26/12/18 11:41:52 WARN AdminClientConfig: These configurations '[key.deserializer, value.deserializer, enable.auto.commit, max.poll.records, group.id, auto.offset.reset]' were supplied but are not used yet.
+2026-12-18 11:42:34,520 INFO py4j.clientserver: Python Server ready to receive messages
+2026-12-18 11:42:34,521 INFO py4j.clientserver: Received command c on object id p0
+2026-12-18 11:42:35,967 INFO shoppulse.streaming.metrics: [bronze_sink] batch=0 rows=0 in/s=0.0 proc/s=0.0 state=0 dropped=0
+2026-12-18 11:43:00,223 INFO py4j.clientserver: Received command c on object id p0
+2026-12-18 11:44:00,222 INFO py4j.clientserver: Received command c on object id p0
+2026-12-18 11:45:00,137 INFO py4j.clientserver: Received command c on object id p0
+2026-12-18 11:46:23,425 INFO py4j.clientserver: Received command c on object id p0
+2026-12-18 11:46:24,306 INFO shoppulse.streaming.metrics: [bronze_sink] batch=1 rows=2074 in/s=34.6 proc/s=88.6 state=0 dropped=0
+2026-12-18 11:47:26,930 INFO py4j.clientserver: Received command c on object id p0
+2026-12-18 11:47:27,907 INFO shoppulse.streaming.metrics: [bronze_sink] batch=2 rows=2926 in/s=48.8 proc/s=108.7 state=0 dropped=0
+2026-12-18 11:48:00,090 INFO py4j.clientserver: Received command c on object id p0

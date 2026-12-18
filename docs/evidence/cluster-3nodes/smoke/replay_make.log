@@ -1,0 +1,4 @@
+kubectl --context "$KUBE_CONTEXT" -n compute get secret replayer-kafka -o name
+secret/replayer-kafka
+kubectl --context "$KUBE_CONTEXT" create -f infra/k8s/jobs/replayer.yaml
+job.batch/replayer created

@@ -1,8 +1,8 @@
 # ShopPulse: technical report (IT4931 / IT4043E)
 
-**Team:** five members. **Instructor:** Dr. Viet-Trung Tran. **Status:** awaiting evidence from a real k3s cluster.
-
 ## 1. Problem and scope
+
+**Team:** Nguyen Hoang Gia Minh (20235532) · Luong Thanh Binh (20235480) · Trinh Hoang Anh (20235476) · Nguyen Hoang Long (20235524) · Nguyen Thanh Vinh (20235576). **Instructor:** Dr. Viet-Trung Tran. **Status:** smoke run on a three-machine k3s cluster completed (Section 3.3); full-data k3s run pending.
 
 ShopPulse processes e-commerce view, cart and purchase events. The speed layer produces per-minute KPIs, while the batch layer cleans and aggregates historical data. The first acceptance question is whether batch and streaming agree on one shared input for each UTC minute and category, using the same quality rules and deduplication. Recommendations, abandoned-cart alerts, bot detection and forecasting are extensions and require separate evidence.
 
@@ -14,12 +14,18 @@ The reference flow uses the same small source CSV for a Spark batch path and a K
 
 | Component | Role and evidence status |
 |---|---|
-| Spark batch and Structured Streaming | Local evidence covers file input, Parquet and streaming fixtures. Real Kafka-to-HDFS end-to-end execution remains pending. |
-| Kafka, HDFS, k3s | Code and manifests exist. Real cluster placement, replication, authentication and resilience remain unverified. |
-| Serving, NoSQL and visualization | Cassandra, Redis, Trino and dashboard/API are part of the design and codebase. The bounded A+B smoke writes KPI Parquet on HDFS; it does not validate these services. |
+| Spark batch and Structured Streaming | Local evidence covers file input, Parquet and streaming fixtures. A 5,000-event Kafka-to-HDFS smoke on the three-machine k3s cluster matched 305/305 minute keys (Section 3.3); full data pending. |
+| Kafka, HDFS, k3s | Run on three machines: RF 3 topics with SCRAM, HDFS RF 3 on 3 DataNodes, losing 1 DataNode gave 0 missing blocks (Section 3.3). |
+| Serving, NoSQL and visualization | A 3-node RF 3 Cassandra received stream KPIs whose totals match the smoke; Grafana reads Cassandra directly (Section 3.3). Trino and the API are not yet validated on the cluster. |
 | Advanced analytics | MLlib, GraphFrames, statistics and time-series modules have local examples. No result from a real-cluster run of the submission has been collected. |
 
-![Target architecture, not an as-deployed diagram](latex/figures/fig_architecture_en.pdf)
+```{=latex}
+\clearpage
+```
+
+![ShopPulse target Lambda architecture. A 5,000-event smoke on three-machine k3s is in Section 3.3; full data and other extensions remain pending.](latex/figures/fig_architecture_en.pdf){width=159mm #fig:lambda}
+
+![Bronze, Silver and Gold data lake design. Extended serving is a design scope, not an end-to-end cluster result.](latex/figures/fig_datalake_en.pdf){width=159mm #fig:datalake}
 
 ## 3. Implementation and results
 
@@ -43,20 +49,75 @@ The tables in `docs/results.md` and associated JSON artifacts describe historica
 |---|---|
 | October–November 2019, 61 days | Bronze 109,950,743 records, 129.756 s write timer. Silver 109,819,993 records, 130,750 duplicates removed (0.1189%); 388.206 s write timer and 620.052 s dimension timer, not full wall time. |
 | 1% EDA sample | 1,100,979 records. View 94.89%, cart 3.59%, purchase events 1.51%. |
-| Separate Parquet layout experiment, 17 November | 6,395,377 records, 567.1 to 242.4 MB, a 57.3% reduction for that experiment only. |
+| Separate Parquet layout experiment, 17 November | 6,395,377 records; 567.1 MB (unsorted Snappy) to 242.4 MB (sorted Zstd with string IDs), a 57.3% reduction for this trial. |
 
-Sources: `benchmarks/results/csv_to_parquet.json`, `silver_dq.json`, `bronze_layout.json` and `docs/eda.md`. These are preserved historical measurements, not a new run of the submission code. Do not draw conclusions from the old promotion match rate without rechecking marketplace-wide matches.
+Sources: [Bronze measurements](../../benchmarks/results/csv_to_parquet.json), [Silver measurements](../../benchmarks/results/silver_dq.json) and [EDA](../eda.md). These are historical local measurements, not a full rerun of the submission code. Do not use the legacy marketplace-wide promotion match rate as evidence.
 
-**New local Silver verification, separate from historical figures:** `python -m batch.silver --dates 2019-10-10,2019-11-11` ran on two real REES46 bronze days with a synthetic marketplace-wide promotion dimension. 3,293,467 rows in → 3,290,252 Silver rows, with 3,215 duplicate keys removed. Previously missed eligible records fell from 1,064 to 0 and from 1,669 to 0, with unchanged per-day Silver row counts between the two versions. This checks join logic, not actual promotion effectiveness. The de-identified aggregate is in `benchmarks/results/silver_promo_validation_local.json`.
+![Local EDA on a 1% sample: 1,100,979 records from 109,950,743 real REES46 events in October–November 2019. Purchase-event share is not a conversion rate.](../figures/fig01_eda_real_rees46_en.pdf){width=159mm #fig:eda}
 
-### 3.3 Real cluster with real data: pending
+**Parquet layout.** In the 17 November 2019 trial only one Snappy variant used binary IDs. It gave the fastest session query (0.583 s); sorted Zstd, with string IDs, gave the smallest footprint (242.4 MB, session query 0.647 s). Query times are the fastest of three local repeats, not HDFS estimates. The report publishes aggregate sizes and times only.
 
-| What to collect | Status |
+![Parquet layout and queries on 6,395,377 real REES46 events from a local experiment. Session queries and point lookups use separate time scales.](../figures/fig02_bronze_layout_real_rees46_en.pdf){width=159mm #fig:parquet}
+
+**New local Silver verification, separate from historical figures:** `python -m batch.silver --dates 2019-10-10,2019-11-11` ran on two real REES46 bronze days with a synthetic marketplace-wide promotion dimension. 3,293,467 rows in → 3,290,252 Silver rows, with 3,215 duplicate keys removed. Previously missed eligible records fell from 1,064 to 0 and from 1,669 to 0, with unchanged per-day Silver row counts between the two versions. This checks join logic, not actual promotion effectiveness. Source: [de-identified Silver aggregate](../../benchmarks/results/silver_promo_validation_local.json).
+
+![Marketplace-wide promotion join verification, measured locally over two days of real REES46 events using a controlled synthetic schedule.](../figures/fig03_silver_promo_fix_real_rees46_en.pdf){width=159mm #fig:silver}
+
+```{=latex}
+\clearpage
+```
+
+### 3.3 Three-machine k3s cluster: smoke results (December 2026)
+
+This is a real run on a three-machine cluster using a **small fixture of 5,000 REES46 events**. It verifies the data path, replication and fault handling. It is **not a performance measurement** and does not replace a full-data k3s run. Times are UTC. All logs are in [docs/evidence/cluster-3nodes](../evidence/cluster-3nodes/README.md).
+
+| Item | Recorded value |
 |---|---|
-| Environment | Pending. Capture versions, image digests, resource requests, actual pod placement, PVC/replicas and HDFS checks. |
-| Batch and Kafka replay | Pending. Verify the same input checksum, producer completion and zero delivery errors, Kafka offsets by partition, Spark checkpoints and output counts. |
-| Per-minute agreement | Pending. Compare all keys and values, record missing, extra and differing keys, and distinguish the no-fault baseline from separate watermark/recovery trials. |
-| Serving, visualizations, ML, scaling, security and resilience | Pending. Provide independent evidence for each. No local figure substitutes for these runs. |
+| Nodes | k3s v1.37.4+k3s1, containerd 2.3.8, Ubuntu 24.04.5 in Multipass VMs. `k3s-mac` is the control plane (arm64, qemu); `k3s-win1` and `k3s-win2` are agents (amd64, VirtualBox). |
+| Network | Three machines in three locations, joined by Tailscale. No direct path could be established, so traffic used DERP relays: Mac↔win1 about 250 ms, Mac↔win2 about 50–160 ms. |
+| Charts, images | Strimzi 0.50.1, Spark Operator 2.6.1, kube-prometheus-stack 96.8.1. Images `shoppulse/{hadoop:3.4.1, spark:1.0-ab, replayer:1.0-ab}` were built on each node without a registry; arm64 image IDs are in `cluster/images_arm64.txt`. |
+| Storage | Kafka with 3 brokers, 6-partition topics at RF 3, SCRAM authentication. HDFS with 1 NameNode and 3 DataNodes, RF 3. Cassandra 4.1 with 3 nodes, keyspace `shoppulse` at RF `dc1:3`. |
+| Fixture | First 5,000 rows of `2019-Nov.csv`, 645 KB, SHA-256 `587963f9…19356f9e`, events from 00:00:00 to 00:31:48 on 1 November 2019. Batch and replay read the same file. |
+
+![Measured placement of components on the three-machine k3s cluster during Case 2, from `kubectl get pods -o wide`. Each machine holds one Kafka, HDFS and Cassandra replica.](latex/figures/fig_cluster3_en.pdf){width=159mm #fig:cluster3}
+
+**Case 1: A+B smoke and per-minute reconciliation.** Fully isolated: topic `shoppulse.smoke.events`, lake `/shoppulse/lake-smoke`, checkpoints `/shoppulse/checkpoints-smoke`.
+
+| Step | Result |
+|---|---|
+| Batch Bronze → Silver | Both SparkApplications `COMPLETED`. `fsck /shoppulse/lake-smoke`: HEALTHY, 130 files, 120 blocks, average replication 3.0, 0 under-replicated, 0 missing. |
+| Kafka replay | 5,000 records in 32.7 s (153.1 events/s), `delivery_errors` 0, no injected duplicates or delays. |
+| Batch–stream reconciliation | **305/305 (day, category, minute) keys match exactly**, 0 missing, 0 extra. Both sides report 4,894 views, 52 carts, 54 purchase events and revenue 21,613.68 over 00:00–00:31, last window included. |
+| First reconciliation attempt | Only 37/44 keys matched (84.09%), with the range ending at 00:04. Cause: `kpi-minute` was stopped after micro-batch 2 had written `offsets/2` (all 5,000 offsets over 6 partitions) but before `commits/2`, because each stateful micro-batch writes many small HDFS files over the relay. On restart, Spark re-ran micro-batch 2 with the same offset range and reconciliation reached 100%. This was a controlled restart, not a driver-kill test. |
+
+**Case 2: Cassandra serving layer.** Three Cassandra nodes `UN`, one per machine. The serving streams read `shoppulse.events` and write KPIs to Cassandra. Replay sent 5,000 records in 33.4 s with `delivery_errors` 0, and the `kpi_minute` checkpoint committed all 5,000 offsets. Reading `kpi_minute` through `cassandra-2` (the node on the Mac) gives 305 keys, 4,894 views, 52 carts, 54 purchase events and revenue 21,613.68, **identical to Case 1**.
+
+**Visualization (8C).** Grafana uses the Cassandra plugin with the read-only account `dashboard_reader` at consistency `ONE`. Datasource test: Connected. The views-per-minute panel for category `computers` shows all 32 points from 00:00 to 00:31 UTC and matches a `cqlsh` sample. Original screenshots: `monitoring/grafana_datasource_connected.png`, `monitoring/grafana_kpi_minute.png`.
+
+![Grafana reading the Cassandra `kpi_minute` table directly on the cluster. (a) Views per minute for category computers, 32 points; the time axis uses browser time (UTC+7), i.e. 00:00–00:31 UTC. (b) The datasource uses the read-only account `dashboard_reader` at consistency ONE; connection test: Connected.](latex/figures/fig_grafana_k3s.pdf){width=150mm #fig:grafana}
+
+**Case 3: fault tolerance.**
+
+| Scenario | Observation | Conclusion |
+|---|---|---|
+| Stop 1/3 HDFS DataNode (scale 3 → 2) | `Live datanodes (2)`, 1,110 under-replicated blocks but **0 missing**; `fsck` of silver HEALTHY; reading `silver/events` (413 KB) works. Scaling back to 3: all DataNodes live after 48 s; 0 under-replicated after 90 s. | Passed. Detection time was not measured because the script hung (see below); the log only has the "last contact" time. |
+| Stop 2/3 Cassandra nodes (scale 3 → 1), RF 3 | Attempt 1 used `nodetool stopdaemon`: the container restarted at once, only 1 node went `DN`, proving nothing. Attempt 2: new logins were refused with `Cannot achieve consistency level LOCAL_QUORUM`. Attempt 3 opened a session first: every statement, including `CONSISTENCY ONE`, was rejected during authorization with the same `LOCAL_QUORUM` error. Each time the cluster returned to 3 `UN`, `nodetool repair` succeeded, and an `ALL` read returned the value written at `QUORUM` while all nodes were up (0.1). | Differs from the original "ONE succeeds" expectation. Cassandra 4.1 reads `system_auth` at `auth_read_consistency_level`, `LOCAL_QUORUM` by default, and caches permissions for only 2 s, so without quorum the auth layer chooses C for every authenticated user. The team did not lower this setting because it weakens security. |
+| Kafka broker stop, stream driver kill | Not run. | No conclusion. |
+
+**Operational incidents and fixes.**
+
+| Incident | Cause | Fix |
+|---|---|---|
+| win2 extremely slow: load 15, `sy` 63–72%, 25–38 runnable tasks on 4 vCPUs | VirtualBox running on top of Hyper-V (`HypervisorPresent: True`) | Disabled `hypervisorlaunchtype` and Memory Integrity on that host and rebooted; the VM then failed to resume from a stale saved state (`VERR_SSM_LOAD_CONFIG_MISMATCH`), fixed with `VBoxManage discardstate`. |
+| Spark Operator controller `OOMKilled` | 256 MiB limit too small when two streams are submitted together | Raised to 512 MiB request / 1 GiB limit (`spark-operator-values.yaml`). |
+| Stream SparkApplications failed: `Label with key spark-role is not allowed` | Manifests declared `spark-role`, a label reserved by Spark | Removed it from the 7 stream manifests and the Airflow template; Spark adds it itself, so the PodMonitor and chaos scripts still match. |
+| `hdfs-init` job failed | `hdfs dfs -setfacl` accepts only one path | Loop over `lake` and `lake-smoke`. |
+| `shoppulse/*` images deleted, pods `ErrImagePull` | Mac VM disk reached 86% and k3s garbage-collected unused images | Re-imported and gave `shoppulse/*` the containerd pinned label on all 3 nodes, pruned build cache and duplicate Docker copies (disk down to 64%). |
+| Grafana restarted 8 times; `kube-state-metrics` `TLS handshake timeout` | Liveness probe killed Grafana while it downloaded its plugin over the relay; API-server calls over the relay timed out | Placed both pods on the control-plane node and raised `initialDelaySeconds` to 240 (install-time override, repository values unchanged). |
+| `make k8s-storage` hit its 15-minute wait | Each Cassandra node took about 12 minutes to pull its image and join over the relay | Re-ran the idempotent target to finish Postgres and the schema job. |
+| `kill_datanode.sh` hung; `cassandra_cap.sh` could not stop nodes | An `until` loop using `grep -q` under `pipefail` loops forever because of SIGPIPE; `stopdaemon` is undone by Kubernetes restarts | Rewrote both scripts to follow the steps that were run by hand; the rewritten versions have not been re-run end to end on the cluster. |
+
+**Limits.** The fixture has only 5,000 events and 32 minutes of data and the network went through relays, so no throughput or latency claim follows. The full dataset, Kafka broker and driver failures, RPO/RTO and a backup restore remain untested. Only arm64 image IDs were recorded; the amd64 images built on each Windows machine have no recorded digest. The fixes above were applied inside the VMs during the run and then copied back into the submitted code.
 
 ## 4. Lessons learned
 
@@ -78,7 +139,7 @@ Batch and streaming both receive REES46 events, but Kafka offsets do not exist i
 
 Both paths derive `event_id` from the original UTC time, event type, product, user and session. Replay speed changes the monotonic sending schedule only; Kafka replay retains the original event time. Batch writes day-partitioned Parquet. The bounded Kafka smoke uses typed JSON; the producer treats delivery errors and unconfirmed messages as failures. Promotion ingestion through JDBC is separate and not a requirement for the first smoke.
 
-**Evidence:** local fixtures verify keys, pacing and minute/category KPIs. A historical synthetic run produced 299,620 Silver rows from 300,900 Bronze rows. Section 3.2 lists the independent real-data measurements. Kafka offsets and durable receipt on k3s are pending.
+**Evidence:** local fixtures verify keys, pacing and minute/category KPIs. A historical synthetic run produced 299,620 Silver rows from 300,900 Bronze rows. Section 3.2 lists the independent real-data measurements. On the three-machine k3s cluster (Section 3.3), replay sent 5,000 events with 0 delivery errors and the checkpoint recorded all 5,000 offsets over 6 partitions; a full-data run is pending.
 
 #### Key Takeaways
 
@@ -122,7 +183,7 @@ Using arrival time instead of event time moves records between windows when repl
 
 `bronze_sink` uses append with checkpoints. `kpi_minute` uses update, a ten-minute watermark and event-ID deduplication. The complete-mode `category_summary` is a demonstration of a cumulative aggregation, not a deduplicated substitute for minute KPIs. Read the newest update per key from Parquet. Stateful session jobs use an event-time timeout and have their own acceptance boundary.
 
-**Evidence:** local fixtures assert an admissible out-of-order case, a beyond-watermark case and the actual windows. Historical aggregate agreement does not prove every minute, every output mode's deduplication or recovery through a real k3s incident.
+**Evidence:** local fixtures assert an admissible out-of-order case, a beyond-watermark case and the actual windows. On the three-machine k3s cluster (Section 3.3), the 5,000-event smoke matched 305/305 minute keys including after a controlled restart from an HDFS checkpoint mid-micro-batch; driver-kill tests, full data and extended stateful jobs remain unmeasured.
 
 #### Key Takeaways
 
@@ -144,7 +205,7 @@ CSV and JSON are easy to share but read unnecessary bytes for narrow queries. St
 
 Design a Bronze/Silver/Gold HDFS lake with date partitions for event tables. Control small files and compact only closed output; do not rewrite files under an active sink or checkpoint. A format trial does not establish a retention policy.
 
-**Evidence:** one synthetic local benchmark used 82.47 MB for CSV and 20.32 MB for Parquet Snappy. A separate real-data local experiment on 6,395,377 REES46 records from 17 November 2019 used 567.1 MB for unsorted Snappy, 291.7 MB for sorted binary Snappy and 242.4 MB for sorted Zstd. Replicated HDFS and federated query times have not been measured.
+**Evidence:** one synthetic local benchmark used 82.47 MB for CSV and 20.32 MB for Parquet Snappy. A separate real-data local experiment on 6,395,377 REES46 records from 17 November 2019 used 567.1 MB for unsorted Snappy, 291.7 MB for sorted binary Snappy and 242.4 MB for sorted Zstd with string IDs. On the three-machine k3s cluster (Section 3.3), HDFS RF 3 (120 blocks, `fsck` HEALTHY, 0 missing blocks after losing 1/3 DataNode) and Cassandra RF 3 were verified at 5,000 events; full-data HDFS throughput and federated Trino query times remain unmeasured.
 
 #### Key Takeaways
 
@@ -166,7 +227,7 @@ The pipeline crosses multiple runtimes, connectors and endpoint types. The Pytho
 
 Use the same Python 3.11 for local driver and worker and Java 17. Keep endpoint and storage settings in local/k8s profiles. Verify real Spark Operator, Kafka connector and HDFS versions before accepting a cluster deployment. The API has a fail-fast path and bounded fallback; fallback is not equivalent to fresh data.
 
-**Evidence:** the local launcher pins both interpreters and local API tests exercise module-level error handling. Cluster DNS, chart compatibility, load balancing and authentication require real run evidence.
+**Evidence:** the local launcher pins both interpreters and local API tests exercise module-level error handling. On the three-machine k3s cluster (Section 3.3), real logs verify CoreDNS, Strimzi/Spark Operator/kube-prometheus-stack charts, Spark–Kafka SCRAM–HDFS–Cassandra integration and Grafana; API load balancing and Trino on the cluster remain unmeasured.
 
 #### Key Takeaways
 
@@ -210,7 +271,7 @@ Producer completion does not prove consumer completion. A Running pod can still 
 
 Track input/processed rows, late rows, micro-batch duration, per-partition Kafka offsets and checkpoints. Match ingest timestamps to processing observations for operational latency, and report watermark separately as event-time progress. Tie logs to source/run versions and omit secrets and raw identifiers.
 
-**Evidence:** listener/metrics code and dashboard configuration exist. A real-cluster lag trace, alert calibration and log aggregation have not been measured.
+**Evidence:** listener/metrics code and dashboard configuration exist. On the three-machine cluster, kube-prometheus-stack was installed and Grafana read KPIs directly from Cassandra (Section 3.3); debugging relied on `kubectl describe`, driver logs and HDFS checkpoints. A real-cluster lag trace, alert calibration and log aggregation have not been measured.
 
 #### Key Takeaways
 
@@ -276,7 +337,7 @@ Behavioral data contains user and session identifiers. Tokens, credentials and c
 
 Restrict raw data; derive salted keys in Silver. This is pseudonymization, not a guarantee of anonymity. Separate producer and consumer identities, use Kafka ACLs/NoSQL roles and keep secrets out of source control. Publish only redacted configuration, logs and aggregates to authorized readers.
 
-**Evidence:** hashing and API checks are local. Denied-access tests, end-to-end audit logging and effective cluster network policies remain to be validated.
+**Evidence:** hashing and API checks are local; on the three-machine k3s cluster (Section 3.3), Kafka SCRAM and Cassandra authentication (`PasswordAuthenticator`, `shoppulse_writer`/`dashboard_reader` roles) ran end to end, while explicit denied-access tests, end-to-end audit logging and effective cluster network policies remain to be validated.
 
 #### Key Takeaways
 
@@ -298,7 +359,7 @@ A broker, driver or node can fail during sending and writes. Replication protect
 
 Define recovery boundaries for producer acknowledgements, Spark offset/state and the sink. Measure failure and recovery times, missing and duplicate records and when processing stabilizes. Backups/snapshots need a restore drill. Separate the baseline smoke from fault tests, which require approval on a dedicated cluster.
 
-**Evidence:** local file tests exercise reruns and check for unexpected rows in the tested sinks. Broker/driver/DataNode/Cassandra recovery, placement, backup restoration and real RPO/RTO remain unmeasured.
+**Evidence:** local file tests exercise reruns and check for unexpected rows in the tested sinks. On the three-machine cluster (Section 3.3): losing 1/3 DataNode gave 0 missing blocks while reads continued; `kpi-minute` restarted from its checkpoint mid-micro-batch and then reconciled 305/305 keys; losing 2/3 Cassandra nodes made the auth layer reject every statement, `ONE` included, and repair brought the three replicas back to one value. Kafka broker loss, driver kill, backup restoration and real RPO/RTO remain unmeasured.
 
 #### Key Takeaways
 
@@ -308,5 +369,19 @@ Distinguish restart logic tests from distributed resilience. Report failures and
 
 - [Instructor's project guidelines](https://datalab.vn/teaching/it4043e-big-data-storage-and-processing#guidelines-for-milestone-project), [REES46 dataset](https://www.kaggle.com/datasets/mkechinov/ecommerce-behavior-data-from-multi-category-store), [team repository](https://github.com/b1nhluong/Big-data-project).
 - Armbrust et al., *Structured Streaming: A Declarative API for Real-Time Applications in Apache Spark*, SIGMOD 2018. Hu, Koren and Volinsky, *Collaborative Filtering for Implicit Feedback Datasets*, ICDM 2008.
-- Roles: platform/ingestion, batch, streaming, analytics, serving/testing. Complete group details, student identifiers and each member's evidence before submission.
+- Team members: Nguyen Hoang Gia Minh (20235532), Luong Thanh Binh (20235480), Trinh Hoang Anh (20235476), Nguyen Hoang Long (20235524), Nguyen Thanh Vinh (20235576). Workstreams: platform/ingestion, batch, streaming, analytics, serving/testing.
 - The code started from AI-assisted material. The team is responsible for verification, authorship disclosures and the evidence presented here.
+
+## Appendix. Synthetic experiments
+
+![Local Spark and storage formats on 299,620 synthetic rows: [optimization](../../benchmarks/results/optimization.json) reports medians of three runs; [format timings](../../benchmarks/results/format_benchmark.json) are from one run per format.](../figures/fig04_spark_optimization_sample300k_en.pdf){width=159mm #fig:spark}
+
+```{=latex}
+\clearpage
+```
+
+### Prediction, recommendation and GraphFrames
+
+![The two ML tasks share a source fixture of roughly 300,000 events. GraphFrames 0.12.2 was verified on a separate fixture of 15,000 source events. All data are synthetic and all runs local.](../figures/fig05_ml_and_graphframes_sample_en.pdf){width=159mm #fig:ml}
+
+Sources: [purchase prediction](../../benchmarks/results/ml_propensity.json), [ALS recommendations](../../benchmarks/results/ml_als.json), [GraphFrames verification](../../benchmarks/results/ml_product_graph_graphframes_local.json).

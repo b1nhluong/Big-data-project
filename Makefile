@@ -82,7 +82,7 @@ k8s-core: cluster-guard  ## Kafka + HDFS; không tự cài serving hay kích ho�
 	$(K) apply -f infra/k8s/kafka/kafka-cluster.yaml -f infra/k8s/kafka/topics.yaml -f infra/k8s/kafka/users.yaml
 	$(K) apply -f infra/k8s/hdfs/hdfs.yaml
 	$(K) -n kafka wait kafka/shoppulse --for=condition=Ready --timeout=600s
-	$(K) -n kafka wait kafkatopic/shoppulse.events kafkauser/spark kafkauser/replayer --for=condition=Ready --timeout=300s
+	$(K) -n kafka wait kafkatopic/shoppulse.events kafkatopic/shoppulse.smoke.events kafkauser/spark kafkauser/replayer --for=condition=Ready --timeout=300s
 	$(K) -n storage wait job/hdfs-init --for=condition=Complete --timeout=600s
 
 k8s-compute: cluster-guard  ## Spark Operator; Airflow đi theo pha tùy chọn riêng
@@ -133,11 +133,17 @@ streaming-down: cluster-guard  ## Dừng các SparkApplication của một nhóm
 	  analytics) $(K) -n compute delete sparkapplication stream-trending stream-sessions stream-category-summary --ignore-not-found ;; \
 	  *) echo "STREAM_GROUP chỉ nhận smoke, serving, analytics" >&2; exit 2 ;; esac
 
-replay: cluster-guard  ## Chỉ chạy fixture khi hai stream smoke Running, không tự xóa job cũ
+replay: cluster-guard  ## Chỉ chạy fixture smoke khi hai stream smoke Running, không tự xóa job cũ
 	@set -eo pipefail; { $(K) -n compute get sparkapplications -o json && $(K) -n compute get pods -o json; } \
 	  | "$(PY)" scripts/check_compute_phase.py --phase replay
 	$(K) -n compute get secret replayer-kafka -o name
 	$(K) create -f infra/k8s/jobs/replayer.yaml
+
+replay-serving: cluster-guard  ## Phát lại fixture vào topic serving (shoppulse.events) khi stream serving Running
+	@set -eo pipefail; { $(K) -n compute get sparkapplications -o json && $(K) -n compute get pods -o json; } \
+	  | "$(PY)" scripts/check_compute_phase.py --phase replay-serving
+	$(K) -n compute get secret replayer-kafka -o name
+	$(K) create -f infra/k8s/jobs/replayer-serving.yaml
 
 trino-tables: cluster-guard  ## Đăng ký bảng + view Lambda trong Trino
 	$(K) -n serving exec -i deploy/trino-coordinator -- trino < serving/trino/tables.sql
@@ -201,11 +207,15 @@ load-history-full: cluster-guard  ## Nạp một CSV YYYY-Mon.csv chỉ định;
 	$(K) -n storage exec -i hdfs-namenode-0 -- env HADOOP_USER_NAME=spark \
 	  hdfs dfs -put - "/shoppulse/raw/$${HISTORY_CSV##*/}" < "$$HISTORY_CSV"
 
-bronze-smoke:  ## Batch từ cùng fixture với replay
+bronze-smoke:  ## Batch từ cùng fixture với replay (vào /shoppulse/lake-smoke)
 	$(MAKE) spark-batch JOB=csv-to-parquet-smoke SCRIPT=ingestion/csv_to_parquet.py BATCH_PROFILE=smoke \
 	  ARGS="--input hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/replay/smoke.csv"
 
+reconcile-smoke:  ## Đối soát theo từng phút (day, cat_l1, window_start) trên /shoppulse/lake-smoke
+	$(MAKE) spark-batch JOB=reconcile-smoke SCRIPT=batch/reconciliation.py BATCH_PROFILE=smoke \
+	  ARGS="--sink-mode local --include-last-window"
+
 .PHONY: help venv lint test sample-data local-pipeline api-local download-data render-smoke images images-k3s \
 	cluster-guard compute-idle helm-repos k8s-secrets k8s-core k8s-compute k8s-storage k8s-query k8s-airflow \
-	k8s-backup k8s-monitoring k8s-serving load-history load-history-full bronze-smoke spark-batch streaming-up \
-	streaming-down replay trino-tables bench chaos-kafka chaos-driver chaos-datanode chaos-cassandra
+	k8s-backup k8s-monitoring k8s-serving load-history load-history-full bronze-smoke reconcile-smoke spark-batch streaming-up \
+	streaming-down replay replay-serving trino-tables bench chaos-kafka chaos-driver chaos-datanode chaos-cassandra

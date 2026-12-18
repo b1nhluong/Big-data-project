@@ -1,0 +1,4 @@
+REPOSITORY           TAG       DIGEST                                                                    IMAGE ID       CREATED       SIZE
+shoppulse/replayer   1.0-ab    sha256:33bc2358fc432fe6606cc5cf194823f42ea68378fd8f435b36974bf222c098c3   33bc2358fc43   8 hours ago   1.19GB
+shoppulse/spark      1.0-ab    sha256:967d6e469acb2fc37bcd1747227e227498ed61ea55a6394166169b69aa06f9e5   967d6e469acb   8 hours ago   2.48GB
+shoppulse/hadoop     3.4.1     sha256:3c643f706351761b837f7d0d2a4e3caae891eb1bec265ff2a012043fd7e0c8ee   3c643f706351   8 hours ago   1.68GB

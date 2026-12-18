@@ -1,0 +1,17 @@
+NAME                                                         SUSPEND   STATUS      ATTEMPTS   START                  FINISH                 AGE
+sparkapplication.sparkoperator.k8s.io/csv-to-parquet-smoke             COMPLETED   1          2026-12-18T11:26:40Z   2026-12-18T11:28:33Z   6h18m
+sparkapplication.sparkoperator.k8s.io/reconcile-smoke                  COMPLETED   1          2026-12-18T16:33:45Z   2026-12-18T16:39:04Z   71m
+sparkapplication.sparkoperator.k8s.io/silver-smoke                     COMPLETED   1          2026-12-18T11:29:36Z   2026-12-18T11:32:45Z   6h15m
+sparkapplication.sparkoperator.k8s.io/stream-bronze-sink               RUNNING     1          2026-12-18T17:03:04Z   <no value>             41m
+sparkapplication.sparkoperator.k8s.io/stream-kpi-minute                RUNNING     1          2026-12-18T17:03:04Z   <no value>             41m
+
+NAME                                                READY   STATUS      RESTARTS   AGE     IP           NODE       NOMINATED NODE   READINESS GATES
+pod/reconcile-smoke-driver                          0/1     Completed   0          71m     10.42.1.20   k3s-win1   <none>           <none>
+pod/replayer-serving-kl8jx                          0/1     Completed   0          14m     10.42.1.26   k3s-win1   <none>           <none>
+pod/shoppulse-bronze-sink-7d04c8a28a1b9b8c-exec-1   1/1     Running     0          41m     10.42.1.25   k3s-win1   <none>           <none>
+pod/shoppulse-kpi-minute-03f3dfa28a1bf798-exec-1    1/1     Running     0          41m     10.42.3.34   k3s-win2   <none>           <none>
+pod/shoppulse-kpi-minute-03f3dfa28a1bf798-exec-2    1/1     Running     0          41m     10.42.0.37   k3s-mac    <none>           <none>
+pod/spark-operator-controller-569f5c894d-w2gnz      1/1     Running     0          5h39m   10.42.0.25   k3s-mac    <none>           <none>
+pod/spark-operator-webhook-5b4b6f7546-66pp5         1/1     Running     0          5h39m   10.42.0.32   k3s-mac    <none>           <none>
+pod/stream-bronze-sink-driver                       1/1     Running     0          41m     10.42.1.24   k3s-win1   <none>           <none>
+pod/stream-kpi-minute-driver                        1/1     Running     0          41m     10.42.3.33   k3s-win2   <none>           <none>

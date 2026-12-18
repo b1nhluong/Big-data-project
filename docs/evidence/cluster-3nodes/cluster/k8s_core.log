@@ -1,0 +1,61 @@
+kubectl --context "$KUBE_CONTEXT" apply -f infra/k8s/00-namespaces.yaml
+namespace/kafka unchanged
+namespace/storage unchanged
+namespace/compute unchanged
+namespace/serving unchanged
+namespace/monitoring unchanged
+resourcequota/compute-quota unchanged
+namespace/orchestration unchanged
+kubectl --context "$KUBE_CONTEXT" apply -f infra/k8s/security/network-policies.yaml
+networkpolicy.networking.k8s.io/default-deny-ingress unchanged
+networkpolicy.networking.k8s.io/allow-from-app-tiers unchanged
+networkpolicy.networking.k8s.io/default-deny-ingress unchanged
+networkpolicy.networking.k8s.io/allow-kafka-clients unchanged
+networkpolicy.networking.k8s.io/api-public unchanged
+helm --kube-context "$KUBE_CONTEXT" upgrade --install strimzi strimzi/strimzi-kafka-operator --version "$STRIMZI_CHART_VERSION" -n kafka \
+  -f infra/k8s/kafka/strimzi-values.yaml --wait --timeout 10m
+Release "strimzi" has been upgraded. Happy Helming!
+NAME: strimzi
+LAST DEPLOYED: Fri Dec 18 17:02:34 2026
+NAMESPACE: kafka
+STATUS: deployed
+REVISION: 2
+TEST SUITE: None
+NOTES:
+Thank you for installing strimzi-kafka-operator-0.50.1
+
+To create a Kafka cluster refer to the following documentation.
+
+https://strimzi.io/docs/operators/latest/deploying.html#deploying-cluster-operator-helm-chart-str
+kubectl --context "$KUBE_CONTEXT" wait --for=condition=Established crd/kafkas.kafka.strimzi.io crd/kafkanodepools.kafka.strimzi.io \
+  crd/kafkatopics.kafka.strimzi.io crd/kafkausers.kafka.strimzi.io --timeout=120s
+customresourcedefinition.apiextensions.k8s.io/kafkas.kafka.strimzi.io condition met
+customresourcedefinition.apiextensions.k8s.io/kafkanodepools.kafka.strimzi.io condition met
+customresourcedefinition.apiextensions.k8s.io/kafkatopics.kafka.strimzi.io condition met
+customresourcedefinition.apiextensions.k8s.io/kafkausers.kafka.strimzi.io condition met
+kubectl --context "$KUBE_CONTEXT" apply -f infra/k8s/kafka/kafka-cluster.yaml -f infra/k8s/kafka/topics.yaml -f infra/k8s/kafka/users.yaml
+Warning: Version v1beta2 of the KafkaNodePool API is deprecated. Please use the v1 version instead.
+kafkanodepool.kafka.strimzi.io/dual-role created
+Warning: Version v1beta2 of the Kafka API is deprecated. Please use the v1 version instead.
+kafka.kafka.strimzi.io/shoppulse created
+configmap/kafka-metrics created
+Warning: Version v1beta2 of the KafkaTopic API is deprecated. Please use the v1 version instead.
+kafkatopic.kafka.strimzi.io/shoppulse.events created
+kafkatopic.kafka.strimzi.io/shoppulse.smoke.events created
+kafkatopic.kafka.strimzi.io/shoppulse.alerts created
+kafkatopic.kafka.strimzi.io/shoppulse.products created
+Warning: Version v1beta2 of the KafkaUser API is deprecated. Please use the v1 version instead.
+kafkauser.kafka.strimzi.io/admin created
+kafkauser.kafka.strimzi.io/replayer created
+kafkauser.kafka.strimzi.io/spark created
+kafkauser.kafka.strimzi.io/alert-consumer created
+kubectl --context "$KUBE_CONTEXT" apply -f infra/k8s/hdfs/hdfs.yaml
+configmap/hadoop-config created
+service/hdfs-namenode created
+statefulset.apps/hdfs-namenode created
+service/hdfs-datanode created
+statefulset.apps/hdfs-datanode created
+job.batch/hdfs-init created
+kubectl --context "$KUBE_CONTEXT" -n kafka wait kafka/shoppulse --for=condition=Ready --timeout=600s
+error: timed out waiting for the condition on kafkas/shoppulse
+make: *** [Makefile:82: k8s-core] Error 1

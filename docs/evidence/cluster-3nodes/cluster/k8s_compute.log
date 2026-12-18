@@ -1,0 +1,17 @@
+kubectl --context "$KUBE_CONTEXT" apply -f infra/k8s/security/rbac.yaml
+serviceaccount/spark created
+role.rbac.authorization.k8s.io/spark-driver created
+rolebinding.rbac.authorization.k8s.io/spark-driver created
+serviceaccount/viewer created
+clusterrolebinding.rbac.authorization.k8s.io/shoppulse-viewer created
+helm --kube-context "$KUBE_CONTEXT" upgrade --install spark-operator spark-operator/spark-operator --version "$SPARK_OPERATOR_CHART_VERSION" \
+  -n compute -f infra/k8s/spark/spark-operator-values.yaml --wait --timeout 10m
+Release "spark-operator" does not exist. Installing it now.
+NAME: spark-operator
+LAST DEPLOYED: Fri Dec 18 17:23:57 2026
+NAMESPACE: compute
+STATUS: deployed
+REVISION: 1
+TEST SUITE: None
+kubectl --context "$KUBE_CONTEXT" wait --for=condition=Established crd/sparkapplications.sparkoperator.k8s.io --timeout=120s
+customresourcedefinition.apiextensions.k8s.io/sparkapplications.sparkoperator.k8s.io condition met

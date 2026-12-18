@@ -1,0 +1,8 @@
+Name:            compute-quota
+Namespace:       compute
+Resource         Used    Hard
+--------         ----    ----
+limits.memory    1280Mi  16Gi
+pods             2       40
+requests.cpu     150m    6
+requests.memory  640Mi   12Gi

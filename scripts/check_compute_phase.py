@@ -23,14 +23,17 @@ def check(phase: str, apps: list[dict], pods: list[dict]) -> None:
         if active or busy:
             raise ValueError(f"Compute chưa rảnh: SparkApplication={sorted(active)}, Spark pod={sorted(busy)}")
     else:
-        valid = {x["metadata"]["name"] for x in apps if x["metadata"].get("labels", {}).get("profile") == "smoke"}
+        expected_profile = "smoke" if phase == "replay" else "serving"
+        valid = {x["metadata"]["name"] for x in apps if x["metadata"].get("labels", {}).get("profile") == expected_profile}
         if set(active) != SMOKE or any(active[name] != "RUNNING" for name in SMOKE) or not SMOKE <= valid:
-            raise ValueError("Replay đòi đúng hai SparkApplication profile smoke đang RUNNING, không có batch/analytics")
+            raise ValueError(
+                f"Replay đòi đúng hai SparkApplication profile {expected_profile} đang RUNNING, không có batch/analytics"
+            )
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--phase", required=True, choices=("idle", "replay"))
+    ap.add_argument("--phase", required=True, choices=("idle", "replay", "replay-serving"))
     args = ap.parse_args()
     raw = sys.stdin.read()
     try:

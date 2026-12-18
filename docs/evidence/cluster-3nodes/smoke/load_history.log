@@ -1,0 +1,4 @@
+Fixture A: 5000 dòng đã qua kiểm tra header/thời gian/kích thước.
+kubectl --context "$KUBE_CONTEXT" -n storage exec -i hdfs-namenode-0 -- env HADOOP_USER_NAME=spark \
+  hdfs dfs -put - /shoppulse/replay/smoke.csv < "$SMOKE_CSV"
+WARNING: log4j.properties is not found. HADOOP_CONF_DIR may be incomplete.

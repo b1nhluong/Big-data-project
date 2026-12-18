@@ -24,6 +24,7 @@ spec:
                  "--max-events", "10000"]
           env:
             - {name: SHOPPULSE_PROFILE, value: k8s}
+            - {name: SHOPPULSE_TOPIC_EVENTS, value: shoppulse.smoke.events}
             - {name: KAFKA_USERNAME, value: replayer}
             - name: KAFKA_PASSWORD
               valueFrom: {secretKeyRef: {name: replayer-kafka, key: password}}   # copy từ Secret "replayer" ns kafka

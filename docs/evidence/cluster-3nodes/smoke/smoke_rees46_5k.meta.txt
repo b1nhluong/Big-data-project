@@ -1,0 +1,11 @@
+# Metadata fixture smoke REES46 (không chứa user_id thô)
+
+source_file: data/raw/2019-Nov.csv (5.000 dòng đầu sau header)
+output_file: cluster-kit/smoke_rees46_5k.csv
+rows: 5000
+size_bytes: 660480 (645 KB)
+sha256: 587963f9941415badaf2a4b9f914c08c416498392882d1776f53c08c19356f9e
+min_event_time_utc: 2019-11-01 00:00:00 UTC
+max_event_time_utc: 2019-11-01 00:31:48 UTC
+span: 31m 48s (~32 giây khi replay --speed 60)
+validation: PASSED scripts/validate_smoke_csv.py

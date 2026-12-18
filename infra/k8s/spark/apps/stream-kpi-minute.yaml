@@ -5,7 +5,7 @@ kind: SparkApplication
 metadata:
   name: stream-kpi-minute
   namespace: compute
-  labels: {app: shoppulse, layer: speed, job: kpi-minute}
+  labels: {app: shoppulse, profile: serving, layer: speed, job: kpi-minute}
 spec:
   type: Python
   pythonVersion: "3"
@@ -31,7 +31,7 @@ spec:
     coreLimit: "1"
     memory: 1g
     serviceAccount: spark
-    labels: {app: shoppulse, spark-role: driver, job: kpi-minute}
+    labels: {app: shoppulse, job: kpi-minute}
     env:
       - {name: SHOPPULSE_PROFILE, value: k8s}
       - {name: PYTHONPATH, value: /opt/shoppulse}
@@ -44,7 +44,7 @@ spec:
     coreRequest: "500m"
     coreLimit: "1"
     memory: 1g
-    labels: {app: shoppulse, spark-role: executor, job: kpi-minute}
+    labels: {app: shoppulse, job: kpi-minute}
     env:
       - {name: SHOPPULSE_PROFILE, value: k8s}
       - {name: PYTHONPATH, value: /opt/shoppulse}

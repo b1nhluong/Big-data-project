@@ -1,0 +1,49 @@
+	Under replicated blocks: 0
+	Missing blocks: 0
+	Missing blocks (with replication factor 1): 0
+Live datanodes (3):
+statefulset.apps/hdfs-datanode scaled
+	Under replicated blocks: 1110
+	Missing blocks: 0
+	Missing blocks (with replication factor 1): 0
+Live datanodes (2):
+Dead datanodes (1):
+== DataNode chet (last contact)
+Name: 10.42.3.23:9866 (10.42.3.23)
+Last contact: Fri Dec 18 17:59:25 UTC 2026
+== fsck silver (smoke) khi thieu 1 node
+
+Erasure Coded Block Groups:
+ Total size:	0 B
+ Total files:	0
+ Total block groups (validated):	0
+ Minimally erasure-coded block groups:	0
+ Over-erasure-coded block groups:	0
+ Under-erasure-coded block groups:	0
+ Unsatisfactory placement block groups:	0
+ Average block group size:	0.0
+ Missing block groups:		0
+ Corrupt block groups:		0
+ Missing internal blocks:	0
+ Blocks queued for replication:	0
+FSCK ended at Fri Dec 18 18:42:27 UTC 2026 in 11 milliseconds
+
+
+The filesystem under path '/shoppulse/lake-smoke/silver' is HEALTHY
+== Doc thu silver/events khi thieu 1 node
+           2            1            413.0 K /shoppulse/lake-smoke/silver/events
+== [PHUC HOI] scale 2->3 luc 18:42:38Z
+statefulset.apps/hdfs-datanode scaled
+DataNode quay lai sau 48 s
+	Under replicated blocks: 0
+	Missing blocks: 0
+	Missing blocks (with replication factor 1): 0
+Live datanodes (3):
+ Missing block groups:		0
+ Corrupt block groups:		0
+ Missing internal blocks:	0
+ Blocks queued for replication:	0
+FSCK ended at Fri Dec 18 18:45:23 UTC 2026 in 8 milliseconds
+
+
+The filesystem under path '/shoppulse/lake-smoke/silver' is HEALTHY
