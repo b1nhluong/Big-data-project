@@ -1,0 +1,62 @@
+== START 19:31:55Z
+
+
+Consistency level set to QUORUM.
+WARN  19:32:09,242 Small commitlog volume detected at '/opt/cassandra/data/commitlog'; setting commitlog_total_space to 7172.  You can override this in cassandra.yaml
+WARN  19:32:09,298 Only 9.994GiB free across all data volumes. Consider adding more capacity to your cluster or removing obsolete snapshots
+command terminated with exit code 137
+WARN  19:32:23,095 Small commitlog volume detected at '/opt/cassandra/data/commitlog'; setting commitlog_total_space to 5932.  You can override this in cassandra.yaml
+WARN  19:32:23,098 Only 8.483GiB free across all data volumes. Consider adding more capacity to your cluster or removing obsolete snapshots
+command terminated with exit code 137
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address     Load        Tokens  Owns (effective)  Host ID                               Rack 
+UN  10.42.1.22  211.53 KiB  16      100.0%            08622ce6-c2f1-4f24-91a8-015332bdcebd  rack1
+UN  10.42.0.35  225.31 KiB  16      100.0%            65834033-6d6f-4bd8-ab13-e5a1fe960e1e  rack1
+DN  10.42.3.32  200.15 KiB  16      100.0%            6e619d66-d0a4-444b-a977-c6fb2b315789  rack1
+
+== ONE (kỳ vọng: thành công)
+
+
+Consistency level set to ONE.
+
+ session_id | duration_s | entry_cat | last_event_ts | n_carts | n_products | n_views | purchase_prob | updated_at | user_key
+------------+------------+-----------+---------------+---------+------------+---------+---------------+------------+----------
+   cap-test |       null |      null |          null |    null |       null |    null |           0.9 |       null |     null
+
+(1 rows)
+== QUORUM (kỳ vọng: Unavailable — không đủ 2 bản sao)
+
+
+Consistency level set to QUORUM.
+
+ session_id | duration_s | entry_cat | last_event_ts | n_carts | n_products | n_views | purchase_prob | updated_at | user_key
+------------+------------+-----------+---------------+---------+------------+---------+---------------+------------+----------
+   cap-test |       null |      null |          null |    null |       null |    null |           0.9 |       null |     null
+
+(1 rows)
+Khởi động lại 2 node (StatefulSet tự tạo lại pod):
+pod "cassandra-1" deleted from storage namespace
+pod "cassandra-2" deleted from storage namespace
+Waiting for 2 pods to be ready...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+partitioned roll out complete: 3 new pods have been updated...
+[2026-12-18 19:35:34,924] Starting repair command #1 (31d59b40-fb1a-11f1-a8ba-d78464799eb6), repairing keyspace shoppulse with repair options (parallelism: parallel, primary range: false, incremental: true, job threads: 1, ColumnFamilies: [live_sessions], dataCenters: [], hosts: [], previewKind: NONE, # of ranges: 48, pull repair: false, force repair: false, optimise streams: false, ignore unreplicated keyspaces: false, repairPaxos: true, paxosOnly: false)
+[2026-12-18 19:35:38,144] Repair session 3346de80-fb1a-11f1-a8ba-d78464799eb6 for range [(2057945811826298336,2294215752036420368], (-4954065230569637629,-4574383469010262381], (-2795749168186675252,-2395535852761494953], (1035795160892767335,1395814305524057100], (3358556741809483765,3765586741216680119], (-3919764583894233263,-3493478082613103873], (-7453145953908999336,-7171552217223419754], (-1337979168071446394,-1085899739109467772], (-8761556769737318392,-8237126805107414534], (-8237126805107414534,-7821489145535774654], (235966490231637053,731305603346799026], (8224580295481430572,8717823060893697724], (-5552528921526376456,-5187681166431601160], (5178561042789430164,5659014555054610453], (7921874395110986138,8224580295481430572], (3765586741216680119,4258424750886544868], (2747735336474253104,3120298211496649876], (-4574383469010262381,-4209790310038112497], (-1699707267951736963,-1337979168071446394], (-95540853391314242,235966490231637053], (-5187681166431601160,-4954065230569637629], (-6609808798863793508,-6212485946515080717], (-7821489145535774654,-7453145953908999336], (2294215752036420368,2747735336474253104], (7055625372302416193,7474303055213105752], (7474303055213105752,7921874395110986138], (-2395535852761494953,-2143276256038425989], (6804635944239288544,7055625372302416193], (-9173039977898929955,-8761556769737318392], (5659014555054610453,6090340479841627551], (731305603346799026,1035795160892767335], (-5820664989904735284,-5552528921526376456], (-1085899739109467772,-608410157259524703], (-3062466601682435789,-2795749168186675252], (-6212485946515080717,-5820664989904735284], (-608410157259524703,-95540853391314242], (6394930247765504094,6804635944239288544], (1676234720134220291,2057945811826298336], (6090340479841627551,6394930247765504094], (8717823060893697724,-9173039977898929955], (-4209790310038112497,-3919764583894233263], (-3493478082613103873,-3062466601682435789], (4258424750886544868,4583258673829030914], (4583258673829030914,5178561042789430164], (3120298211496649876,3358556741809483765], (1395814305524057100,1676234720134220291], (-7171552217223419754,-6609808798863793508], (-2143276256038425989,-1699707267951736963]] finished (progress: 57%)
+[2026-12-18 19:35:38,584] Repair completed successfully
+[2026-12-18 19:35:38,589] Repair command #1 finished in 3 seconds
+[2026-12-18 19:35:38,605] condition satisfied queried for parent session status and discovered repair completed.
+[2026-12-18 19:35:38,606] Repair completed successfully
+
+
+Consistency level set to ALL.
+
+ session_id | duration_s | entry_cat | last_event_ts | n_carts | n_products | n_views | purchase_prob | updated_at | user_key
+------------+------------+-----------+---------------+---------+------------+---------+---------------+------------+----------
+   cap-test |       null |      null |          null |    null |       null |    null |           0.9 |       null |     null
+
+(1 rows)
+== END 19:35:41Z

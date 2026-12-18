@@ -1,0 +1,5 @@
+NAME                     CLUSTER     PARTITIONS   REPLICATION FACTOR   READY
+shoppulse.alerts         shoppulse   3            3                    True
+shoppulse.events         shoppulse   6            3                    True
+shoppulse.products       shoppulse   3            3                    True
+shoppulse.smoke.events   shoppulse   6            3                    True

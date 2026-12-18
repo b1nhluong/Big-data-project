@@ -1,0 +1,51 @@
+% Vị trí pod THỰC TẾ trên cụm k3s 3 máy lúc chạy Case 2 (18/12/2026), lấy từ
+% docs/evidence/cluster-3nodes/{cluster/pods_after_core.txt, serving/storage_pods.txt,
+% serving/compute_after_serving.txt}; Grafana/Prometheus theo lúc cài 8C.
+\documentclass[border=3pt]{standalone}
+\input{figstyle}
+\begin{document}
+\begin{tikzpicture}
+\tikzset{
+  host/.style={draw=ink,fill=ink!6,line width=.8pt,rounded corners=2.8pt,align=center,
+               text width=4.6cm,inner ysep=3.5pt,minimum height=1.5cm},
+  svc/.style={card=#1,text width=4.6cm,minimum height=1.0cm},
+  link/.style={draw=ink!70,line width=.7pt,densely dashed,{Stealth[length=1.8mm]}-{Stealth[length=1.8mm]}},
+}
+% --- máy (cột) ---
+\node[host] (hmac)  at (2.5,9.15) {\textbf{k3s-mac}\\control-plane · arm64\\\tr{VM qemu, MacBook}{qemu VM, MacBook}};
+\node[host] (hwin1) at (7.85,9.15) {\textbf{k3s-win1}\\agent · amd64\\\tr{VM VirtualBox, Windows}{VirtualBox VM, Windows}};
+\node[host] (hwin2) at (13.2,9.15) {\textbf{k3s-win2}\\agent · amd64\\\tr{VM VirtualBox, Windows}{VirtualBox VM, Windows}};
+% --- mạng ---
+\node[draw=ink!70,fill=white,densely dashed,line width=.7pt,rounded corners=2.8pt,minimum width=15.3cm,inner ysep=3pt] (net) at (7.85,10.75)
+  {\tr{\textbf{Tailscale} (không nối thẳng được, đi qua relay DERP): Mac↔win1 $\sim$250 ms · Mac↔win2 $\sim$50–160 ms}
+      {\textbf{Tailscale} (no direct path, via DERP relay): Mac↔win1 $\sim$250 ms · Mac↔win2 $\sim$50–160 ms}};
+\foreach \h in {hmac,hwin1,hwin2} {\draw[draw=ink!70,line width=.7pt,densely dashed] (\h.north) -- (\h.north |- net.south);}
+% --- Kafka ---
+\node[svc=spdB] at (2.5,7.55) {\textbf{Kafka} broker 0\\Kafka exporter};
+\node[svc=spdB] at (7.85,7.55) {\textbf{Kafka} broker 1\\Strimzi operator};
+\node[svc=spdB] at (13.2,7.55) {\textbf{Kafka} broker 2};
+% --- HDFS ---
+\node[svc=srcB] at (2.5,6.35) {\textbf{HDFS} DataNode 1};
+\node[svc=srcB] at (7.85,6.35) {\textbf{HDFS} DataNode 0};
+\node[svc=srcB] at (13.2,6.35) {\textbf{HDFS} NameNode\\+ DataNode 2};
+% --- Cassandra + kho phụ ---
+\node[svc=srvB] at (2.5,5.15) {\textbf{Cassandra} cassandra-2};
+\node[svc=srvB] at (7.85,5.15) {\textbf{Cassandra} cassandra-0};
+\node[svc=srvB] at (13.2,5.15) {\textbf{Cassandra} cassandra-1\\PostgreSQL · Redis};
+% --- Spark (Case 2) ---
+\node[svc=batB,minimum height=1.45cm] at (2.5,3.75) {\textbf{Spark Operator}\\controller + webhook\\executor \texttt{kpi-minute}};
+\node[svc=batB,minimum height=1.45cm] at (7.85,3.75) {\textbf{Spark} driver + executor\\\texttt{bronze-sink}\\\tr{job replayer, đối soát}{replayer, reconcile jobs}};
+\node[svc=batB,minimum height=1.45cm] at (13.2,3.75) {\textbf{Spark} driver + executor\\\texttt{kpi-minute}};
+% --- giám sát ---
+\node[svc=appB] at (2.5,2.35) {\textbf{Grafana}\\kube-state-metrics};
+\node[svc=appB] at (7.85,2.35) {\textbf{Prometheus}};
+\node[svc=appB] at (13.2,2.35) {\tr{(không có pod giám sát riêng)}{(no dedicated monitoring pod)}};
+\node[figfoot] at (.2,1.5)
+  {\tr{\textbf{Vị trí pod đo thật} bằng \texttt{kubectl get pods -o wide} lúc chạy Case 2 (18/12/2026).\\
+       Kafka, HDFS và Cassandra đều RF 3: mỗi máy giữ một bản sao. Pod Spark đổi chỗ\\
+       theo từng lần chạy; node-exporter chạy trên cả 3 máy.}
+      {\textbf{Measured pod placement} from \texttt{kubectl get pods -o wide} during Case 2 (18 Dec 2026).\\
+       Kafka, HDFS and Cassandra all use RF 3, so each machine holds one replica. Spark pods\\
+       move between runs; node-exporter runs on all 3 machines.}};
+\end{tikzpicture}
+\end{document}

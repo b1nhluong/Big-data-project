@@ -1,0 +1,5 @@
+make spark-batch JOB=reconcile-smoke SCRIPT=batch/reconciliation.py BATCH_PROFILE=smoke \
+  ARGS="--sink-mode local --include-last-window"
+make[1]: Entering directory '/home/ubuntu/ShopPulse-Submission'
+sparkapplication.sparkoperator.k8s.io/reconcile-smoke created
+make[1]: Leaving directory '/home/ubuntu/ShopPulse-Submission'

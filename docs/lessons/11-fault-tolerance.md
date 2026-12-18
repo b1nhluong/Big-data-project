@@ -25,7 +25,7 @@
 |---|---|---|
 | **Kafka** | `RF=3`, `min.insync.replicas=2`, `acks=all`, idempotent producer, pod anti-affinity | Mất 1 broker → bầu leader mới từ ISR, không mất bản ghi đã commit |
 | **HDFS** | `RF=3`, heartbeat 3 s, tự tái nhân bản block | Mất 1 DataNode → phát hiện sau ~90 s, 0 missing block, đọc vẫn chạy |
-| **Cassandra** | `RF=3`, hinted handoff, Merkle-tree `nodetool repair`, `LOCAL_QUORUM` (W=2) / `ONE` | Mất 1 node → cả ghi/đọc `LOCAL_QUORUM` bình thường; mất 2 node → `ONE` chạy, `QUORUM` báo `Unavailable` (CAP) |
+| **Cassandra** | `RF=3`, hinted handoff, Merkle-tree `nodetool repair`, `LOCAL_QUORUM` (W=2) / `ONE` | Mất 1 node → cả ghi/đọc `LOCAL_QUORUM` bình thường; mất 2 node → về lý thuyết `ONE` chạy, `QUORUM` báo `Unavailable`; trên cụm thật có bật xác thực thì cả `ONE` cũng bị chặn vì `system_auth` cần `LOCAL_QUORUM` (xem mục 3.4 báo cáo) |
 | **Spark Batch** | RDD Lineage tính lại partition mất; Airflow `retries=2` | Task/executor chết → tự chạy lại partition lỗi |
 | **Spark Streaming** | Checkpoint offset + RocksDB state trên HDFS + Sink idempotent + `restartPolicy: Always` | Kill driver → driver mới đọc tiếp đúng offset `[a, b)`, 0 mất / 0 trùng |
 | **FastAPI Serving** | 2–6 replica + `CircuitBreaker` cho Cassandra & Redis | Backend lỗi → tự ngắt mạch, fallback sang Redis trending (`trending_degraded`) |

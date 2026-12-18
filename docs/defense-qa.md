@@ -14,7 +14,7 @@ Ba điều kiện: nguồn phát lại được (offset Kafka), checkpoint (offs
 Watermark = thời gian sự kiện lớn nhất đã thấy − 10 phút. Cửa sổ có thời điểm kết thúc < watermark sẽ bị chốt và state bị xoá. Sự kiện trễ 11 phút thuộc cửa sổ đã chốt nên bị loại (đếm bằng metric `rows_dropped_by_watermark`) nhưng vẫn nằm trong bronze, và batch layer đêm đó tính lại đúng.
 
 **4. Cassandra là AP hay CP?**
-Tuỳ từng truy vấn. RF=3: ghi và đọc QUORUM (2+2 > 3) → luôn đọc thấy bản mới, nhưng bất khả dụng khi mất 2 node (CP). Đọc ONE → vẫn phục vụ khi chỉ còn 1 node nhưng có thể đọc bản cũ (AP). Nhóm có kịch bản kiểm thử ONE và QUORUM chưa xác nhận trên cụm (`tests/chaos/cassandra_cap.sh`).
+Tuỳ từng truy vấn. RF=3: ghi và đọc QUORUM (2+2 > 3) → luôn đọc thấy bản mới, nhưng bất khả dụng khi mất 2 node (CP). Đọc ONE → vẫn phục vụ khi chỉ còn 1 node nhưng có thể đọc bản cũ (AP). Trên cụm 3 máy có bật xác thực, mất 2/3 node thì ngay cả `ONE` cũng bị từ chối: Cassandra 4.1 đọc `system_auth` ở `LOCAL_QUORUM` để kiểm tra đăng nhập và quyền, nên lớp bảo mật luôn chọn C (`tests/chaos/cassandra_cap.sh`, mục 3.4 báo cáo). Muốn thấy `ONE` vẫn phục vụ phải hạ `auth_read_consistency_level`, nhóm không làm vì nới bảo mật.
 
 **5. Vì sao key Kafka là `user_id`?**
 Thứ tự chỉ được đảm bảo trong một partition. Cùng user thì cùng partition nên các sự kiện của một phiên đến đúng thứ tự. Đánh đổi: user hoạt động nhiều có thể làm partition lệch tải, và 6 partition giới hạn song song ở 6 task.

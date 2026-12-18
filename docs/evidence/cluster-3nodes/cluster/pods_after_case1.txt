@@ -1,0 +1,19 @@
+NAMESPACE     NAME                                         READY   STATUS      RESTARTS        AGE     IP           NODE       NOMINATED NODE   READINESS GATES
+compute       reconcile-smoke-driver                       0/1     Completed   0               6m45s   10.42.1.20   k3s-win1   <none>           <none>
+compute       spark-operator-controller-569f5c894d-w2gnz   1/1     Running     0               4h35m   10.42.0.25   k3s-mac    <none>           <none>
+compute       spark-operator-webhook-5b4b6f7546-66pp5      1/1     Running     0               4h35m   10.42.0.32   k3s-mac    <none>           <none>
+kafka         shoppulse-dual-role-0                        1/1     Running     7 (52m ago)     6h36m   10.42.0.30   k3s-mac    <none>           <none>
+kafka         shoppulse-dual-role-1                        1/1     Running     5 (51m ago)     57m     10.42.1.16   k3s-win1   <none>           <none>
+kafka         shoppulse-dual-role-2                        1/1     Running     0               27m     10.42.3.24   k3s-win2   <none>           <none>
+kafka         shoppulse-entity-operator-7d9684c97d-snfls   2/2     Running     14 (49m ago)    4h35m   10.42.0.28   k3s-mac    <none>           <none>
+kafka         shoppulse-kafka-exporter-959dc758c-k8csb     1/1     Running     7 (49m ago)     6h18m   10.42.0.29   k3s-mac    <none>           <none>
+kafka         strimzi-cluster-operator-6d44ccb86-jswdm     1/1     Running     1 (60m ago)     4h35m   10.42.0.31   k3s-mac    <none>           <none>
+kube-system   coredns-b665f9f77-2vgsg                      1/1     Running     1 (4h34m ago)   7h58m   10.42.0.24   k3s-mac    <none>           <none>
+kube-system   helm-install-gateway-api-crd-bl5wb           0/1     Completed   0               7h58m   <none>       k3s-mac    <none>           <none>
+kube-system   local-path-provisioner-6bdf7ff66-bzdqd       1/1     Running     1 (4h34m ago)   7h58m   10.42.0.27   k3s-mac    <none>           <none>
+kube-system   metrics-server-7ff696777f-p5ww5              1/1     Running     1 (4h34m ago)   7h58m   10.42.0.23   k3s-mac    <none>           <none>
+storage       hdfs-datanode-0                              1/1     Running     0               57m     10.42.1.15   k3s-win1   <none>           <none>
+storage       hdfs-datanode-1                              1/1     Running     1 (4h34m ago)   6h36m   10.42.0.26   k3s-mac    <none>           <none>
+storage       hdfs-datanode-2                              1/1     Running     0               27m     10.42.3.23   k3s-win2   <none>           <none>
+storage       hdfs-init-vstgw                              0/1     Completed   0               5h15m   <none>       k3s-mac    <none>           <none>
+storage       hdfs-namenode-0                              1/1     Running     0               27m     10.42.3.22   k3s-win2   <none>           <none>

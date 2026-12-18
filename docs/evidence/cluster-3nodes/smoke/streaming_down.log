@@ -1,0 +1,2 @@
+sparkapplication.sparkoperator.k8s.io "stream-bronze-sink" deleted from compute namespace
+sparkapplication.sparkoperator.k8s.io "stream-kpi-minute" deleted from compute namespace

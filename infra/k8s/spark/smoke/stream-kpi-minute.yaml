@@ -31,11 +31,14 @@ spec:
     coreLimit: "1"
     memory: 1g
     serviceAccount: spark
-    labels: {app: shoppulse, spark-role: driver, job: kpi-minute}
+    labels: {app: shoppulse, job: kpi-minute}
     env:
       - {name: SHOPPULSE_PROFILE, value: k8s}
       - {name: SHOPPULSE_HIVE_METASTORE_URI, value: "null"}
       - {name: SHOPPULSE_SINK_MODE, value: local}
+      - {name: SHOPPULSE_TOPIC_EVENTS, value: shoppulse.smoke.events}
+      - {name: SHOPPULSE_LAKE_ROOT, value: "hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/lake-smoke"}
+      - {name: SHOPPULSE_CHECKPOINT_ROOT, value: "hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/checkpoints-smoke"}
       - {name: PYTHONPATH, value: /opt/shoppulse}
       - {name: HADOOP_USER_NAME, value: spark}
     envFrom: [{secretRef: {name: shoppulse-secrets}}]
@@ -46,11 +49,14 @@ spec:
     coreRequest: "500m"
     coreLimit: "1"
     memory: 1g
-    labels: {app: shoppulse, spark-role: executor, job: kpi-minute}
+    labels: {app: shoppulse, job: kpi-minute}
     env:
       - {name: SHOPPULSE_PROFILE, value: k8s}
       - {name: SHOPPULSE_HIVE_METASTORE_URI, value: "null"}
       - {name: SHOPPULSE_SINK_MODE, value: local}
+      - {name: SHOPPULSE_TOPIC_EVENTS, value: shoppulse.smoke.events}
+      - {name: SHOPPULSE_LAKE_ROOT, value: "hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/lake-smoke"}
+      - {name: SHOPPULSE_CHECKPOINT_ROOT, value: "hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/checkpoints-smoke"}
       - {name: PYTHONPATH, value: /opt/shoppulse}
       - {name: HADOOP_USER_NAME, value: spark}
     envFrom: [{secretRef: {name: shoppulse-secrets}}]

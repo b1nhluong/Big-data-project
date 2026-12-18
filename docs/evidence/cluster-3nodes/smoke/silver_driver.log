@@ -1,0 +1,51 @@
+26/12/18 11:30:00 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+26/12/18 11:30:06 INFO SparkContext: Running Spark version 3.5.7
+26/12/18 11:30:06 INFO SparkContext: OS info Linux, 6.8.0-155-generic, amd64
+26/12/18 11:30:06 INFO SparkContext: Java version 17.0.16
+26/12/18 11:30:06 INFO ResourceUtils: ==============================================================
+26/12/18 11:30:06 INFO ResourceUtils: No custom resources configured for spark.driver.
+26/12/18 11:30:06 INFO ResourceUtils: ==============================================================
+26/12/18 11:30:06 INFO SparkContext: Submitted application: shoppulse-silver
+26/12/18 11:30:06 INFO ResourceProfile: Default ResourceProfile created, executor resources: Map(cores -> name: cores, amount: 1, script: , vendor: , memory -> name: memory, amount: 1024, script: , vendor: , offHeap -> name: offHeap, amount: 0, script: , vendor: ), task resources: Map(cpus -> name: cpus, amount: 1.0)
+26/12/18 11:30:06 INFO ResourceProfile: Limiting resource is cpus at 1 tasks per executor
+26/12/18 11:30:06 INFO ResourceProfileManager: Added ResourceProfile id: 0
+26/12/18 11:30:07 INFO SecurityManager: Changing view acls to: spark
+26/12/18 11:30:07 INFO SecurityManager: Changing modify acls to: spark
+26/12/18 11:30:07 INFO SecurityManager: Changing view acls groups to: 
+26/12/18 11:30:07 INFO SecurityManager: Changing modify acls groups to: 
+26/12/18 11:30:07 INFO SecurityManager: SecurityManager: authentication disabled; ui acls disabled; users with view permissions: spark; groups with view permissions: EMPTY; users with modify permissions: spark; groups with modify permissions: EMPTY
+26/12/18 11:30:09 INFO Utils: Successfully started service 'sparkDriver' on port 7078.
+26/12/18 11:30:09 INFO SparkEnv: Registering MapOutputTracker
+26/12/18 11:30:10 INFO SparkEnv: Registering BlockManagerMaster
+26/12/18 11:30:10 INFO BlockManagerMasterEndpoint: Using org.apache.spark.storage.DefaultTopologyMapper for getting topology information
+26/12/18 11:30:10 INFO BlockManagerMasterEndpoint: BlockManagerMasterEndpoint up
+26/12/18 11:30:10 INFO SparkEnv: Registering BlockManagerMasterHeartbeat
+26/12/18 11:30:10 INFO DiskBlockManager: Created local directory at /var/data/spark-7704d576-184f-469a-a890-163677e9784d/blockmgr-2807bb4a-4500-4684-bb96-cf52cdd25d74
+26/12/18 11:30:10 INFO MemoryStore: MemoryStore started with capacity 413.9 MiB
+26/12/18 11:30:10 INFO SparkEnv: Registering OutputCommitCoordinator
+26/12/18 11:30:11 INFO JettyUtils: Start Jetty 0.0.0.0:4040 for SparkUI
+26/12/18 11:30:11 INFO Utils: Successfully started service 'SparkUI' on port 4040.
+26/12/18 11:30:12 INFO SparkKubernetesClientFactory: Auto-configuring K8S client using current context from users K8S config file
+26/12/18 11:30:24 INFO ExecutorPodsAllocator: Going to request 1 executors from Kubernetes for ResourceProfile Id: 0, target: 1, known: 0, sharedSlotFromPendingPods: 2147483647.
+26/12/18 11:30:24 INFO ExecutorPodsAllocator: Found 0 reusable PVCs from 0 PVCs
+26/12/18 11:30:25 INFO BasicExecutorFeatureStep: Decommissioning not enabled, skipping shutdown script
+26/12/18 11:30:27 INFO Utils: Successfully started service 'org.apache.spark.network.netty.NettyBlockTransferService' on port 7079.
+26/12/18 11:30:27 INFO NettyBlockTransferService: Server created on silver-smoke-22f768a288ea2bbf-driver-svc.compute.svc 10.42.3.18:7079
+26/12/18 11:30:27 INFO BlockManager: Using org.apache.spark.storage.RandomBlockReplicationPolicy for block replication policy
+26/12/18 11:30:27 INFO BlockManagerMaster: Registering BlockManager BlockManagerId(driver, silver-smoke-22f768a288ea2bbf-driver-svc.compute.svc, 7079, None)
+26/12/18 11:30:28 INFO BlockManagerMasterEndpoint: Registering block manager silver-smoke-22f768a288ea2bbf-driver-svc.compute.svc:7079 with 413.9 MiB RAM, BlockManagerId(driver, silver-smoke-22f768a288ea2bbf-driver-svc.compute.svc, 7079, None)
+26/12/18 11:30:28 INFO BlockManagerMaster: Registered BlockManager BlockManagerId(driver, silver-smoke-22f768a288ea2bbf-driver-svc.compute.svc, 7079, None)
+26/12/18 11:30:28 INFO BlockManager: Initialized BlockManager: BlockManagerId(driver, silver-smoke-22f768a288ea2bbf-driver-svc.compute.svc, 7079, None)
+26/12/18 11:30:29 INFO KubernetesClusterSchedulerBackend$KubernetesDriverEndpoint: No executor found for 10.42.0.14:49858
+26/12/18 11:30:30 INFO KubernetesClusterSchedulerBackend$KubernetesDriverEndpoint: Registered executor NettyRpcEndpointRef(spark-client://Executor) (10.42.0.14:49862) with ID 1,  ResourceProfileId 0
+26/12/18 11:30:30 INFO KubernetesClusterSchedulerBackend: SchedulerBackend is ready for scheduling beginning after reached minRegisteredResourcesRatio: 0.8
+26/12/18 11:30:30 INFO BlockManagerMasterEndpoint: Registering block manager 10.42.0.14:40761 with 413.9 MiB RAM, BlockManagerId(1, 10.42.0.14, 40761, None)
+2026-12-18 11:31:38,717 INFO shoppulse.io: Đã ghi hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/lake-smoke/silver/events_quarantine
+2026-12-18 11:31:38,797 WARNING shoppulse.silver: Không có dim_promotion — bỏ qua làm giàu khuyến mãi
+2026-12-18 11:31:58,384 INFO shoppulse.io: write_seconds: 15.299s
+2026-12-18 11:32:29,739 INFO shoppulse.io: Đã ghi hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/lake-smoke/silver/dim_product
+2026-12-18 11:32:37,050 INFO shoppulse.io: Đã ghi hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/lake-smoke/silver/dim_user
+2026-12-18 11:32:37,050 INFO shoppulse.io: dims_seconds: 21.824s
+2026-12-18 11:32:40,268 INFO shoppulse.io: Báo cáo silver_dq -> hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/lake-smoke/reports/silver_dq/1797593557051181267
+2026-12-18 11:32:40,273 INFO py4j.clientserver: Closing down clientserver connection
+26/12/18 11:32:41 WARN ExecutorPodsWatchSnapshotSource: Kubernetes client has been closed.

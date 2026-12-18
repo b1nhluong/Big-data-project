@@ -11,6 +11,19 @@ spec:
     compression.type: producer
     max.message.bytes: 1048576
 ---
+# Topic riêng cho pha smoke: tách hoàn toàn offset/dữ liệu khỏi luồng serving (shoppulse.events)
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: {name: shoppulse.smoke.events, namespace: kafka, labels: {strimzi.io/cluster: shoppulse}}
+spec:
+  partitions: 6
+  replicas: 3
+  config:
+    retention.ms: 604800000
+    min.insync.replicas: 2
+    compression.type: producer
+    max.message.bytes: 1048576
+---
 apiVersion: kafka.strimzi.io/v1beta2
 kind: KafkaTopic
 metadata: {name: shoppulse.alerts, namespace: kafka, labels: {strimzi.io/cluster: shoppulse}}

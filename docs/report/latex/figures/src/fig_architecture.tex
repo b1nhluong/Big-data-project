@@ -1,83 +1,41 @@
-% Hình 2.1 — Kiến trúc tổng thể (Lambda, đọc từ trái sang phải).
-\documentclass[border=4pt]{standalone}
+% Logical Lambda architecture. This is a design, not an as-deployed diagram.
+\documentclass[border=3pt]{standalone}
 \input{figstyle}
 \begin{document}
 \begin{tikzpicture}
-
-% ---------- tiêu đề cột ----------
-\node[head] at (1.1,10.15)  {\tr{Nguồn dữ liệu}{Data sources}};
-\node[head] at (3.75,10.15) {\tr{Thu nhận}{Ingestion}};
-\node[head] at (8.0,10.15)  {\tr{Xử lý}{Processing}};
-\node[head] at (12.6,10.15) {\tr{Phục vụ}{Serving}};
-\node[head] at (15.5,10.15) {\tr{Sử dụng}{Consumers}};
-
-% ---------- nền các lớp ----------
-\begin{scope}[on background layer]
-  \draw[band=black!45, dashed, fill=black!1.5] (2.6,0.05) rectangle (14.1,9.75);
-  \draw[band=batB, fill=batF] (5.0,6.05) rectangle (11.05,9.5);
-  \draw[band=spdB, fill=spdF] (5.0,0.3)  rectangle (11.05,4.6);
-  \draw[band=srvB, fill=srvF] (11.3,0.3) rectangle (13.9,9.5);
-\end{scope}
-\node[bandlabel=batB] at (5.28,7.75) {Batch layer};
-\node[bandlabel=spdB] at (5.28,2.45) {Speed layer};
-\node[note, anchor=north east] at (14.1,0.0) {\tr{Mọi thành phần trong khung nét đứt chạy trên cụm Kubernetes (k3s)}{Everything inside the dashed frame runs on the Kubernetes (k3s) cluster}};
-
-% ---------- nguồn ----------
-\node[box=srcB, fill=srcF, minimum width=2.0cm] (pg)  at (1.1,9.0) {\textbf{PostgreSQL}\\\tr{lịch khuyến mãi}{promotions}};
-\node[box=srcB, fill=srcF, minimum width=2.0cm] (csv) at (1.1,7.5) {\textbf{CSV REES46}\\\tr{285 triệu sự kiện}{285M events}};
-\node[box=srcB, fill=srcF, minimum width=2.0cm] (rep) at (1.1,2.45) {\textbf{Replayer}\\\tr{phát lại}{replay}\\\tr{+ bơm lỗi}{+ fault injection}};
-
-% ---------- Kafka ----------
-\node[box=kafB, fill=kafF, minimum width=1.8cm] (kafka) at (3.75,2.45) {\textbf{Kafka}\\3 broker\\6 partition\\RF=3};
-
-% ---------- batch layer ----------
-\node[box=batB, minimum width=1.8cm, minimum height=1.35cm] (hdfs) at (6.7,7.5) {\textbf{HDFS}\\RF=3\\data lake\\3 \tr{tầng}{tiers}};
-\node[box=batB, minimum width=2.4cm, minimum height=2.0cm] (spark) at (9.6,7.5)
-  {\textbf{Spark batch}\\Airflow, \tr{hằng đêm}{nightly}\\silver · gold\\MLlib · GraphFrames\\\tr{đối soát}{reconciliation}};
-
-% ---------- speed layer ----------
-\foreach \n/\y/\t in {bsink/3.75/{\texttt{bronze\_sink} · append},
-                      kpi/3.15/{\texttt{kpi\_minute} · 1′, watermark 10′},
-                      trend/2.55/{\texttt{trending} · sliding 10′ / 1′},
-                      sess/1.95/{\texttt{sessions} · stateful, timeout 30′, ML},
-                      cat/1.35/{\texttt{category\_summary} · complete}}
-  \node[pod=spdB, text width=4.5cm, align=center, anchor=center] (\n) at (8.3,\y) {\t};
-\node[font=\scriptsize\itshape, text=spdB!80!black] (sstitle) at (8.3,0.8) {Spark Structured Streaming · 5 job};
-\begin{scope}[on background layer]
-  \node[draw=spdB, fill=white, fill opacity=0.6, rounded corners=3pt, line width=0.5pt,
-        fit=(bsink)(cat)(sstitle), inner sep=4pt] (ss) {};
-\end{scope}
-
-% ---------- serving ----------
-\node[box=srvB, minimum width=2.3cm] (trino) at (12.6,7.9) {\textbf{Trino}\\+ Hive Metastore\\view Lambda};
-\node[box=srvB, minimum width=2.3cm] (cass)  at (12.6,4.9) {\textbf{Cassandra}\\3 node · RF=3};
-\node[box=srvB, minimum width=2.3cm] (redis) at (12.6,3.2) {\textbf{Redis}\\top-K trending};
-\node[box=srvB, minimum width=2.3cm] (alert) at (12.6,1.5) {\textbf{Kafka}\\topic alerts};
-
-% ---------- ứng dụng ----------
-\node[box=appB, fill=appF, minimum width=2.2cm] (superset) at (15.5,7.9) {\textbf{Superset}\\\tr{dashboard kinh doanh}{BI dashboards}};
-\node[box=appB, fill=appF, minimum width=2.2cm, dashed] (graf) at (15.5,6.15) {\textbf{Grafana}\\Prometheus · Loki\\\tr{giám sát vận hành}{operations}};
-\node[box=appB, fill=appF, minimum width=2.2cm, minimum height=1.55cm] (api) at (15.5,4.0) {\textbf{FastAPI}\\\tr{API gợi ý}{recommender API}};
-\node[box=appB, fill=appF, minimum width=2.2cm] (crm) at (15.5,1.5) {\textbf{CRM}\\marketing};
-
-% ---------- luồng ----------
-\draw[arr] (pg.east) -- (9.6,9.0) -- (spark.north);
-\draw[arr] (csv.east) -- (hdfs.west);
-\draw[darr] (hdfs.east) -- (spark.west);
-\draw[arr] (rep.east) -- (kafka.west);
-\draw[arr] (kafka.east) -- (kafka.east -| ss.west);
-\draw[arr] (bsink.north -| hdfs.south) -- (hdfs.south);
-
-\draw[arr] (spark.east |- trino.west) -- (trino.west);
-\draw[arr] ([yshift=-0.75cm]spark.east) -- ([yshift=-0.75cm]spark.east -| cass.north) -- (cass.north);
-\draw[arr] (ss.north -| 10.35,0) -- (10.35,4.9) -- (cass.west);
-\draw[arr] (ss.east |- redis.west) -- (redis.west);
-\draw[arr] (ss.east |- alert.west) -- (alert.west);
-
-\draw[arr] (trino.east) -- (superset.west);
-\draw[arr] ([yshift=-0.3cm]cass.east) -- ([yshift=-0.3cm]cass.east -| api.west);
-\draw[arr] ([yshift=0.2cm]redis.east) -- ([yshift=0.2cm]redis.east -| api.west);
-\draw[arr] (alert.east) -- (crm.west);
-
+\node[rowlabel,text=batB] at (2.91,6.95) {\tr{Nhánh batch}{Batch path}};
+\node[rowlabel,text=spdB] at (2.91,4.97) {\tr{Nhánh xử lý luồng}{Speed path}};
+\node[card=srcB,text width=2.10cm] (raw) at (1.20,4.85)
+  {\tr{\textbf{Một CSV}\\REES46, UTC\\cùng SHA-256}{\textbf{One CSV}\\REES46, UTC\\same SHA-256}};
+\node[card=batB,text width=2.62cm] (braw) at (4.30,5.99)
+  {\tr{\textbf{Nạp CSV}\\Bronze batch}{\textbf{Ingest CSV}\\Bronze batch}};
+\node[card=batB,text width=3.13cm] (silver) at (7.75,5.99)
+  {\tr{\textbf{Spark batch}\\Silver: DQ, khử trùng}{\textbf{Spark batch}\\Silver: validate, deduplicate}};
+\node[card=batB,text width=4.04cm] (gold) at (12.15,5.99)
+  {\tr{\textbf{HDFS / Parquet}\\Gold ngày và phân tích\\Tính KPI phút để đối soát}{\textbf{HDFS / Parquet}\\Daily Gold and analytics\\Derive minute KPIs for comparison}};
+\node[card=spdB,text width=2.62cm] (kafka) at (4.30,3.71)
+  {\tr{\textbf{Replayer → Kafka}\\Giữ event time, ID}{\textbf{Replayer → Kafka}\\Preserve event time and ID}};
+\node[card=spdB,text width=3.13cm] (stream) at (7.75,3.71)
+  {\tr{\textbf{Spark Streaming}\\Bronze append + KPI phút}{\textbf{Spark Streaming}\\Bronze append + minute KPIs}};
+\node[card=spdB,text width=4.04cm] (sink) at (12.15,3.71)
+  {\tr{\textbf{Đích smoke: HDFS / Parquet}\\KPI update, lấy bản mới nhất theo khóa}{\textbf{Smoke target: HDFS / Parquet}\\KPI updates, keep latest per key}};
+\coordinate (split) at (2.60,4.85);
+\draw[draw=ink,line width=.72pt] (raw.east) -- (split);
+\draw[arr] (split) |- (braw.west);
+\draw[arr] (split) |- (kafka.west);
+\draw[arr] (braw) -- (silver);
+\draw[arr] (silver) -- (gold);
+\draw[arr] (kafka) -- (stream);
+\draw[arr] (stream) -- (sink);
+\node[card=appB,text width=13.53cm] (compare) at (7.21,1.69)
+  {\tr{\textbf{Đối soát smoke:} cùng tập sự kiện hợp lệ và khóa (phút UTC, danh mục).\\
+        \textbf{Mở rộng riêng:} Cassandra/Redis, Trino/Superset, FastAPI; Airflow chạy thủ công.}
+      {\textbf{Smoke reconciliation:} use the same valid events and keys (UTC minute, category).\\
+        \textbf{Separate extensions:} Cassandra/Redis, Trino/Superset, FastAPI; manual Airflow runs.}};
+\node[figfoot] at (.05,.64)
+  {\tr{Sơ đồ logic luồng đối chứng. Smoke 5.000 sự kiện qua Kafka, HDFS, Cassandra và\\
+      Grafana trên k3s 3 máy ở mục 3.4; các mở rộng khác và dữ liệu đầy đủ chưa đo.}
+      {Logical reference flow. A 5,000-event smoke over Kafka, HDFS, Cassandra and\\
+      Grafana on 3-node k3s is in Section 3.3; other extensions and full data are pending.}};
 \end{tikzpicture}
 \end{document}

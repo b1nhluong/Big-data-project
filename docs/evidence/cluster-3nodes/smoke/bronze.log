@@ -1,0 +1,5 @@
+make spark-batch JOB=csv-to-parquet-smoke SCRIPT=ingestion/csv_to_parquet.py BATCH_PROFILE=smoke \
+  ARGS="--input hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/replay/smoke.csv"
+make[1]: Entering directory '/home/ubuntu/ShopPulse-Submission'
+sparkapplication.sparkoperator.k8s.io/csv-to-parquet-smoke created
+make[1]: Leaving directory '/home/ubuntu/ShopPulse-Submission'

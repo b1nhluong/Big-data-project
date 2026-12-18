@@ -4,6 +4,8 @@ kind: PodMonitor
 metadata: {name: spark-drivers, namespace: monitoring}
 spec:
   namespaceSelector: {matchNames: [compute]}
+  # spark-role do chính Spark gắn lên pod driver/executor; manifest KHÔNG được tự khai báo nhãn này
+  # (Spark 3.5 từ chối: "Label with key spark-role is not allowed as it is reserved").
   selector: {matchLabels: {app: shoppulse, spark-role: driver}}
   podMetricsEndpoints:
     - {port: metrics, path: /metrics, interval: 15s}

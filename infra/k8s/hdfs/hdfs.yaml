@@ -134,11 +134,14 @@ spec:
             - |
               set -e
               until hdfs dfsadmin -report | grep -q "Live datanodes (3)"; do echo "chờ DataNode..."; sleep 5; done
-              hdfs dfs -mkdir -p /shoppulse/raw /shoppulse/replay /shoppulse/lake/gold /shoppulse/checkpoints /shoppulse/models /shoppulse/warehouse
+              hdfs dfs -mkdir -p /shoppulse/raw /shoppulse/replay /shoppulse/lake/gold /shoppulse/checkpoints /shoppulse/lake-smoke/gold /shoppulse/checkpoints-smoke /shoppulse/models /shoppulse/warehouse
               hdfs dfs -chown -R spark:shoppulse /shoppulse
               hdfs dfs -chmod -R 750 /shoppulse
-              hdfs dfs -setfacl -R -m user:trino:r-x,user:hive:r-x /shoppulse/lake
-              hdfs dfs -setfacl -R -m default:user:trino:r-x,default:user:hive:r-x /shoppulse/lake
+              # setfacl chỉ nhận MỘT đường dẫn mỗi lần gọi: lặp từng thư mục
+              for d in /shoppulse/lake /shoppulse/lake-smoke; do
+                hdfs dfs -setfacl -R -m user:trino:r-x,user:hive:r-x "$d"
+                hdfs dfs -setfacl -R -m default:user:trino:r-x,default:user:hive:r-x "$d"
+              done
               hdfs dfs -chmod 700 /shoppulse/raw /shoppulse/replay      # bronze/raw chứa user_id gốc: chỉ Spark
               hdfs dfsadmin -allowSnapshot /shoppulse/lake/gold
               hdfs dfsadmin -allowSnapshot /shoppulse/models

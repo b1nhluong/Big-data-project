@@ -31,7 +31,7 @@ spec:
     coreLimit: "1"
     memory: 1g
     serviceAccount: spark
-    labels: {app: shoppulse, spark-role: driver, job: trending}
+    labels: {app: shoppulse, job: trending}
     env:
       - {name: SHOPPULSE_PROFILE, value: k8s}
       - {name: PYTHONPATH, value: /opt/shoppulse}
@@ -44,7 +44,7 @@ spec:
     coreRequest: "500m"
     coreLimit: "1"
     memory: 1g
-    labels: {app: shoppulse, spark-role: executor, job: trending}
+    labels: {app: shoppulse, job: trending}
     env:
       - {name: SHOPPULSE_PROFILE, value: k8s}
       - {name: PYTHONPATH, value: /opt/shoppulse}

@@ -10,7 +10,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 DNS_LABEL = re.compile(r"[a-z0-9](?:[-a-z0-9]{0,38}[a-z0-9])?")
-SMOKE = {"ingestion/csv_to_parquet.py", "batch/silver.py", "batch/gold_kpis.py"}
+SMOKE = {"ingestion/csv_to_parquet.py", "batch/silver.py", "batch/gold_kpis.py", "batch/reconciliation.py"}
 BATCH = SMOKE | {
     "ingestion/promotions.py", "batch/compaction.py", "batch/eda.py",
     "batch/gold_customers.py", "batch/gold_products.py", "batch/optimization.py",
@@ -35,7 +35,7 @@ def main() -> None:
     if not DNS_LABEL.fullmatch(args.job):
         ap.error("--job phải là nhãn DNS 1–40 ký tự (a-z, 0-9, dấu gạch ở giữa)")
     if smoke and (args.script not in SMOKE or args.executors != 1):
-        ap.error("Smoke chỉ cho phép ba entrypoint nền và một executor")
+        ap.error("Smoke chỉ cho phép bốn entrypoint nền (bronze/silver/gold_kpis/reconciliation) và một executor")
     try:
         arguments = shlex.split(args.args)
     except ValueError as exc:
@@ -47,7 +47,15 @@ def main() -> None:
     spec["mainApplicationFile"] = f"local:///opt/shoppulse/{args.script}"
     spec["arguments"] = arguments
     spec["executor"]["instances"] = args.executors
-    if not smoke:
+    if smoke:
+        smoke_envs = [
+            {"name": "SHOPPULSE_LAKE_ROOT", "value": "hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/lake-smoke"},
+            {"name": "SHOPPULSE_CHECKPOINT_ROOT", "value": "hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/checkpoints-smoke"},
+            {"name": "SHOPPULSE_SINK_MODE", "value": "local"},
+        ]
+        for role in ("driver", "executor"):
+            spec[role]["env"].extend(smoke_envs)
+    else:
         spec["executor"]["memory"] = "1536m"
         for role in ("driver", "executor"):
             spec[role]["env"] = [x for x in spec[role]["env"]

@@ -1,0 +1,4 @@
+2026-12-18 17:31:02,981 INFO Đọc /data/smoke.csv
+%4|1797615066.781|GETPID|replayer-1d932e#producer-1| [thrd:main]: Failed to acquire idempotence PID from broker sasl_plaintext://shoppulse-kafka-bootstrap.kafka.svc.cluster.local:9094/bootstrap: Local: Broker handle destroyed without termination: retrying
+%4|1797615068.311|GETPID|replayer-1d932e#producer-1| [thrd:main]: Failed to acquire idempotence PID from broker sasl_plaintext://shoppulse-dual-role-1.shoppulse-kafka-brokers.kafka.svc:9094/1: Broker: Coordinator load in progress: retrying
+2026-12-18 17:31:36,423 INFO Kết thúc: {'sent': 5000, 'seconds': 33.4, 'events_per_second': 149.9, 'chaos': {'emitted': 5000, 'duplicates': 0, 'delayed': 0, 'max_delay_s': 0.0, 'delayed_beyond_600s': 0, 'delayed_beyond_300s': 0}, 'event_time_mode': 'original', 'delivery_errors': 0}

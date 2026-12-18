@@ -1,0 +1,12 @@
+NAME                          READY   STATUS      RESTARTS        AGE     IP           NODE       NOMINATED NODE   READINESS GATES
+cassandra-0                   1/1     Running     0               16m     10.42.1.22   k3s-win1   <none>           <none>
+cassandra-1                   1/1     Running     0               4m24s   10.42.3.32   k3s-win2   <none>           <none>
+cassandra-2                   1/1     Running     0               2m16s   10.42.0.35   k3s-mac    <none>           <none>
+cassandra-init-schema-mcfvz   0/1     Completed   0               32s     10.42.1.23   k3s-win1   <none>           <none>
+hdfs-datanode-0               1/1     Running     0               78m     10.42.1.15   k3s-win1   <none>           <none>
+hdfs-datanode-1               1/1     Running     1 (4h55m ago)   6h57m   10.42.0.26   k3s-mac    <none>           <none>
+hdfs-datanode-2               1/1     Running     0               48m     10.42.3.23   k3s-win2   <none>           <none>
+hdfs-init-vstgw               0/1     Completed   0               5h36m   <none>       k3s-mac    <none>           <none>
+hdfs-namenode-0               1/1     Running     0               48m     10.42.3.22   k3s-win2   <none>           <none>
+postgres-0                    1/1     Running     0               16m     10.42.3.30   k3s-win2   <none>           <none>
+redis-78fcb7c44d-tgp67        1/1     Running     0               16m     10.42.3.28   k3s-win2   <none>           <none>

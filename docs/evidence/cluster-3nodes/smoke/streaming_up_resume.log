@@ -1,0 +1,4 @@
+kubectl --context "$KUBE_CONTEXT" -n compute get secret shoppulse-secrets -o name
+secret/shoppulse-secrets
+sparkapplication.sparkoperator.k8s.io/stream-bronze-sink created
+sparkapplication.sparkoperator.k8s.io/stream-kpi-minute created

@@ -1,49 +1,31 @@
-% Hình 2.3 — Exactly-once trong speed layer, vẽ dạng sơ đồ tuần tự (sequence diagram).
-\documentclass[border=4pt]{standalone}
+% Conceptual replay only; not an empirical failure-recovery result.
+\documentclass[border=3pt]{standalone}
 \input{figstyle}
 \begin{document}
-\begin{tikzpicture}[
-  actor/.style={box=#1, minimum width=2.6cm, minimum height=0.95cm},
-  life/.style={draw=black!35, dashed, line width=0.6pt},
-  msg/.style={arr},
-  lbl/.style={above=0pt, fill=white, inner sep=1.5pt, font=\footnotesize},
-]
-\def\xR{1.4} \def\xK{4.6} \def\xS{8.0} \def\xC{11.5} \def\xT{15.0}
-\def\bot{-10.0}
-
-% ---------- các thành phần ----------
-\node[actor=srcB, fill=srcF] (R) at (\xR,0) {\textbf{Replayer}\\\tr{(producer)}{(producer)}};
-\node[actor=kafB, fill=kafF] (K) at (\xK,0) {\textbf{Kafka}\\\tr{nguồn phát lại được}{replayable source}};
-\node[actor=spdB, fill=spdF] (S) at (\xS,0) {\textbf{Spark driver}\\micro-batch};
-\node[actor=batB, fill=batF] (C) at (\xC,0) {\textbf{Checkpoint}\\\tr{trên HDFS}{on HDFS}};
-\node[actor=srvB, fill=srvF] (T) at (\xT,0) {\textbf{Sink idempotent}\\Cassandra · Redis · file};
-
-\begin{scope}[on background layer]
-  \foreach \x in {\xR,\xK,\xS,\xC,\xT} \draw[life] (\x,-0.5) -- (\x,\bot);
-\end{scope}
-
-% ---------- chạy bình thường ----------
-\draw[msg] (\xR,-1.1) -- (\xK,-1.1) node[lbl, midway] {1.\ \tr{gửi, acks=all}{send, acks=all}};
-\draw[msg] (\xS,-1.9) -- (\xC,-1.9) node[lbl, midway] {2.\ \tr{ghi dải offset}{log offset range} [a, b)};
-\draw[msg] (\xS,-2.7) -- (\xK,-2.7) node[lbl, midway] {3.\ \tr{đọc}{read} [a, b)};
-\draw[msg] (\xS,-3.5) -- (\xT,-3.5) node[lbl, pos=0.75] {4.\ \tr{ghi kết quả (upsert)}{write results (upsert)}};
-\draw[msg] (\xS,-4.3) -- (\xC,-4.3) node[lbl, midway] {5.\ commit batch};
-
-% ---------- khi có sự cố ----------
-\draw[draw=errB, line width=0.6pt, rounded corners=3pt, fill=errF, fill opacity=0.35]
-  (0.1,-5.0) rectangle (16.4,-9.6);
-\node[anchor=north west, fill=errB, text=white, font=\scriptsize\bfseries, inner sep=2.5pt, rounded corners=1.5pt]
-  at (0.1,-5.0) {\tr{SỰ CỐ: driver chết sau bước 4, trước bước 5}{FAILURE: driver dies after step 4, before step 5}};
-
-\node[draw=errB, line width=1pt, cross out, minimum size=3mm, inner sep=0pt] at (\xS,-5.75) {};
-\node[anchor=west, font=\footnotesize, text=errB!80!black] at (\xS+0.3,-5.75)
-  {\tr{Spark Operator khởi động driver mới}{Spark Operator starts a new driver}};
-
-\draw[msg] (\xS,-6.5) -- (\xC,-6.5) node[lbl, midway, fill=errF!35] {6.\ \tr{đọc: [a, b) chưa commit}{read: [a, b) not committed}};
-\draw[msg] (\xS,-7.3) -- (\xK,-7.3) node[lbl, midway, fill=errF!35] {7.\ \tr{đọc lại đúng}{re-read exactly} [a, b)};
-\draw[msg] (\xS,-8.1) -- (\xT,-8.1) node[lbl, pos=0.75, fill=errF!35] {8.\ \tr{ghi lại: ghi đè, không trùng}{write again: overwrite, no duplicates}};
-\draw[msg] (\xS,-8.9) -- (\xC,-8.9) node[lbl, midway, fill=errF!35] {9.\ commit batch};
-
-\node[note, anchor=north] at (8.25,-9.75) {\tr{Kết quả: mỗi sự kiện được tính đúng một lần, dù dải [a, b) được xử lý hai lần.}{Result: every event is counted exactly once, even though the range [a, b) was processed twice.}};
+\begin{tikzpicture}
+\node[card=spdB,text width=2.80cm] at (1.56,7.51)
+  {\textbf{Kafka}\\\tr{Nguồn có thể đọc lại}{Replayable input}};
+\node[card=batB,text width=2.84cm] at (5.40,7.51)
+  {\textbf{Spark driver}\\\tr{Điều phối micro-batch}{Coordinates micro-batches}};
+\node[card=appB,text width=2.84cm] at (9.23,7.51)
+  {\textbf{HDFS checkpoint}\\\tr{Offset, trạng thái, commit}{Offsets, state, commit}};
+\node[card=srvB,text width=2.86cm] at (13.06,7.51)
+  {\tr{\textbf{Đích ghi lặp an toàn}\\Cùng khóa lô}{\textbf{Idempotent sink}\\Same batch key}};
+\fill[errB!7,rounded corners=3pt] (.02,1.37) rectangle (14.62,4.42);
+\foreach \x in {1.56,5.40,9.23,13.06} \draw[lifeline] (\x,6.61) -- (\x,1.49);
+\draw[arr] (5.40,6.04) -- node[above] {\tr{Ghi dải offset}{Log offset range}} (9.23,6.04);
+\draw[arr] (5.40,5.66) -- node[above] {\tr{Đọc dải đã ghi}{Read logged range}} (1.56,5.66);
+\draw[arr] (5.40,4.93) -- node[above] {\tr{Ghi kết quả lô}{Write batch output}} (13.06,4.93);
+\node[rowlabel,text=errB] at (.20,4.15)
+  {\tr{Giả định: driver dừng sau ghi, trước commit}{Assume driver stops after writing, before commit}};
+\draw[arr] (5.40,3.57) -- node[above] {\tr{Xem lô chưa commit}{Find uncommitted batch}} (9.23,3.57);
+\draw[arr] (5.40,2.96) -- node[above] {\tr{Đọc lại cùng dải}{Read same range again}} (1.56,2.96);
+\draw[arr] (5.40,2.36) -- node[above] {\tr{Ghi lại cùng khóa lô}{Rewrite same batch key}} (13.06,2.36);
+\draw[arr] (5.40,1.66) -- node[above] {\tr{Đánh dấu đã commit}{Commit batch}} (9.23,1.66);
+\node[figfoot] at (.05,1.16)
+  {\tr{Chỉ minh họa khi cùng checkpoint, nguồn còn offset và đích xử lý ghi lại theo khóa.\\
+       Kafka alerts là at-least-once; không suy rộng sang nhiều đích ghi. Chưa thử sự cố trên k3s.}
+      {Requires the same checkpoint, retained source offsets and idempotent writes by key.\\
+       Kafka alerts are at-least-once, not atomic across sinks. Cluster recovery remains untested.}};
 \end{tikzpicture}
 \end{document}
