@@ -24,6 +24,19 @@ spec:
     compression.type: producer
     max.message.bytes: 1048576
 ---
+# Topic riêng cho chaos test (tests/chaos): tắt broker, kill driver không đụng smoke và serving
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata: {name: shoppulse.chaos.events, namespace: kafka, labels: {strimzi.io/cluster: shoppulse}}
+spec:
+  partitions: 6
+  replicas: 3
+  config:
+    retention.ms: 604800000
+    min.insync.replicas: 2
+    compression.type: producer
+    max.message.bytes: 1048576
+---
 apiVersion: kafka.strimzi.io/v1beta2
 kind: KafkaTopic
 metadata: {name: shoppulse.alerts, namespace: kafka, labels: {strimzi.io/cluster: shoppulse}}

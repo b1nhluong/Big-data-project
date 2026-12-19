@@ -8,7 +8,7 @@ Mỗi thành viên phải trả lời được **tất cả** câu hỏi dưới
 ALS, KMeans, đồ thị và time series bản chất là batch trên toàn lịch sử. Batch layer còn sửa sai cho speed layer: sự kiện trễ hơn watermark bị speed loại nhưng batch vẫn tính. Kafka giữ 7 ngày nên vẫn phát lại được kiểu Kappa khi cần. Xem ADR-0001.
 
 **2. Exactly-once của nhóm dựa vào đâu? Bỏ một thành phần thì sao?**
-Ba điều kiện: nguồn phát lại được (offset Kafka), checkpoint (offset + state, ghi WAL trên HDFS **trước** khi xử lý), sink idempotent (file sink có log, Cassandra upsert theo khoá, Redis ghi đè). Nếu sink không idempotent, ví dụ INSERT tự tăng id, thì một batch chạy lại sau sự cố sẽ ghi hai lần — chỉ còn at-least-once. Bằng chứng hiện tại: test tích hợp local. Chaos kill driver trên cụm là kế hoạch, chưa có kết quả.
+Ba điều kiện: nguồn phát lại được (offset Kafka), checkpoint (offset + state, ghi WAL trên HDFS **trước** khi xử lý), sink idempotent (file sink có log, Cassandra upsert theo khoá, Redis ghi đè). Nếu sink không idempotent, ví dụ INSERT tự tăng id, thì một batch chạy lại sau sự cố sẽ ghi hai lần — chỉ còn at-least-once. Bằng chứng: test tích hợp local và bài kill driver trên cụm 3 máy. Driver bị tắt khi micro-batch 1 đã ghi offset nhưng chưa commit; driver mới lên sau 20 s trên máy khác, chạy lại đúng micro-batch đó, đối soát khớp 305/305 khóa (mục 3.4 báo cáo). Bài đó ghi ra Parquet ghi đè theo `batch_id`, chưa thử kill khi đang ghi Cassandra.
 
 **3. Watermark 10 phút nghĩa là gì? Sự kiện trễ 11 phút thì sao?**
 Watermark = thời gian sự kiện lớn nhất đã thấy − 10 phút. Cửa sổ có thời điểm kết thúc < watermark sẽ bị chốt và state bị xoá. Sự kiện trễ 11 phút thuộc cửa sổ đã chốt nên bị loại (đếm bằng metric `rows_dropped_by_watermark`) nhưng vẫn nằm trong bronze, và batch layer đêm đó tính lại đúng.
@@ -42,3 +42,6 @@ HDFS không đọc/ghi được, đây là điểm chết đơn lẻ. Bản tri�
 
 **13. Dashboard này là ảnh tĩnh à?**
 Không. Mỗi lần làm mới, Grafana truy vấn lại bảng `kpi_minute` trong Cassandra. Số đứng yên vì tập 5.000 sự kiện đã phát hết và stream đã dừng; có sự kiện mới thì Spark cập nhật Cassandra và dashboard đổi theo. Phát lại đúng tập cũ thì số không tăng, vì sự kiện trùng `event_id` hoặc đến sau watermark bị loại. Trên cụm 3 nơi, một micro-batch có state mất tới 295 s do mạng đi qua relay, nên chưa phải gần thời gian thực (mục 3.4 báo cáo).
+
+**14. Tắt một broker Kafka thì sao? Nhóm đã thử chưa?**
+Đã thử trên cụm 3 máy: `kill -9` broker 1 khi replayer đang gửi. Sau 9–16 s leader chuyển sang hai broker còn lại, sau 40 s broker 1 quay lại và đủ 3 bản sao. Gửi 5.000, nhận đúng 5.000. Ghi tiếp được vì `min.insync.replicas=2` vẫn thoả khi còn 2 broker; mất thêm một broker nữa thì Kafka từ chối ghi với `acks=all` thay vì nhận rồi có thể mất. Lần thử đầu không tính vì VM `k3s-win2` tự khởi động lại giữa bài, kéo theo cả replayer.

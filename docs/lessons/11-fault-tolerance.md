@@ -45,7 +45,7 @@
 |---|---|---|
 | Exactly-Once local (3 lần chạy, 5% trùng, đủ `append`/`update`/`complete`) | `tests/integration/test_streaming_exactly_once.py` | **PASS 100%** (0 mất, 0 trùng) |
 | Fail-fast & Graceful Degradation khi Cassandra lỗi | `tests/unit/test_api.py` (`CircuitBreaker`) | **PASS 100%** |
-| 4 kịch bản Chaos trên cụm K8s (tắt 1 broker, kill driver, tắt 1 DataNode, dừng 2/3 node Cassandra) | `tests/chaos/*.sh` → `docs/chaos.md` | _(ghi số đo thời gian hồi phục khi chạy trên cụm k3s)_ |
+| 4 kịch bản Chaos trên cụm K8s (tắt 1 broker, kill driver, tắt 1 DataNode, dừng 2/3 node Cassandra) | `tests/chaos/*.sh` → `docs/chaos.md` | Broker: đủ 3 ISR sau 40 s, 0 mất. Driver: bản mới sau 20 s, khớp 305/305. DataNode: đủ 3 node sau 48 s, 0 missing. Cassandra: khác kỳ vọng, xem `docs/chaos.md` |
 
 #### Key Takeaways
 - **Exactly-once** là thuộc tính của **toàn bộ chuỗi hệ thống**, chỉ đạt được khi hội đủ 3 điều kiện: nguồn phát lại được, checkpoint tin cậy, và sink idempotent — thiếu một điều kiện thì chỉ còn at-least-once.

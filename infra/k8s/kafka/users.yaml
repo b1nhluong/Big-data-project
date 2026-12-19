@@ -17,6 +17,8 @@ spec:
         operations: [Write, Describe]
       - resource: {type: topic, name: shoppulse.smoke.events, patternType: literal}
         operations: [Write, Describe]
+      - resource: {type: topic, name: shoppulse.chaos.events, patternType: literal}
+        operations: [Write, Describe]
       - resource: {type: topic, name: shoppulse.products, patternType: literal}
         operations: [Write, Describe]
 ---

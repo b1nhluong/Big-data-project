@@ -1,0 +1,24 @@
+Bay gio (UTC): 2026-12-19 16:45:12
+k3s-mac: VM bat luc 2026-12-19 15:16:21 UTC | tai: 0.38 0.52 0.59 6/1113 28373
+MemTotal:       10157064 kB
+MemAvailable:    5035860 kB
+k3s-win1: VM bat luc 2026-12-19 15:06:06 UTC | tai: 0.17 0.30 0.36 4/604 3981
+MemTotal:       10183288 kB
+MemAvailable:    7199304 kB
+k3s-win2: VM bat luc 2026-12-19 16:26:52 UTC | tai: 1.00 1.92 1.62 10/666 3715
+MemTotal:       10164648 kB
+MemAvailable:    7598484 kB
+--- SU KIEN CUA NODE
+17m         Normal    Starting                  node/k3s-win2   
+18m         Normal    NodeNotReady              node/k3s-win2   Node k3s-win2 status is now: NodeNotReady
+17m         Normal    CertificateExpirationOK   node/k3s-win2   Node and Certificate Authority certificates managed by k3s are OK
+17m         Normal    NodeAllocatableEnforced   node/k3s-win2   Updated Node Allocatable limit across pods
+17m         Normal    NodeHasNoDiskPressure     node/k3s-win2   Node k3s-win2 status is now: NodeHasNoDiskPressure
+17m         Normal    NodeHasSufficientPID      node/k3s-win2   Node k3s-win2 status is now: NodeHasSufficientPID
+17m         Normal    NodeHasSufficientMemory   node/k3s-win2   Node k3s-win2 status is now: NodeHasSufficientMemory
+17m         Normal    NodeHasSufficientMemory   node/k3s-win2   Node k3s-win2 status is now: NodeHasSufficientMemory
+17m         Normal    NodeHasNoDiskPressure     node/k3s-win2   Node k3s-win2 status is now: NodeHasNoDiskPressure
+17m         Normal    NodeHasSufficientPID      node/k3s-win2   Node k3s-win2 status is now: NodeHasSufficientPID
+17m         Warning   Rebooted                  node/k3s-win2   Node k3s-win2 has been rebooted, boot id: 7f48c044-e4b7-4011-9df0-e2a5f3c79d2a
+17m         Normal    NodeReady                 node/k3s-win2   Node k3s-win2 status is now: NodeReady
+17m         Normal    Starting                  node/k3s-win2   Starting kubelet.

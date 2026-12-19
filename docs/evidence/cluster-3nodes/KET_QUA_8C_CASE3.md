@@ -53,6 +53,6 @@ Kỳ vọng của `tests/chaos/cassandra_cap.sh`: tắt 2/3 node, khi đó `CONS
 - Sau mỗi lần thử, cụm tự phục hồi đủ 3 node. `nodetool repair` chạy thành công, và đọc với `CONSISTENCY ALL` cho kết quả nhất quán trên cả 3 bản sao. Không mất dữ liệu.
 - Để thấy đúng kịch bản "ONE thành công, QUORUM thất bại", phải đặt `auth_read_consistency_level: LOCAL_ONE` rồi khởi động lại lần lượt từng node. Cấu hình này **chỉ nên dùng cho demo**, vì Cassandra có thể dùng mật khẩu hoặc quyền đã cũ. Nhóm quyết định không thay đổi cấu hình bảo mật.
 
-## Chưa chạy
+## Bổ sung tối 19/12/2026
 
-`kill_kafka_broker.sh` và `kill_streaming_driver.sh` (không bắt buộc).
+Lúc viết ghi chép này, `kill_kafka_broker.sh` và `kill_streaming_driver.sh` chưa chạy. Cả hai đã chạy và đạt tối 19/12/2026, xem `chaos/chaos_kafka_broker.log`, `chaos/chaos_spark_driver.log` và bảng trong [docs/chaos.md](../../chaos.md).

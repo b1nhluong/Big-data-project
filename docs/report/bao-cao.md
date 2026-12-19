@@ -112,7 +112,7 @@ Phần này ghi nhận kết quả chạy thực tế trên cụm 3 máy vật l
 
 ![Dashboard kinh doanh trên Grafana, đọc trực tiếp bảng `kpi_minute` từ Cassandra trên cụm 3 máy. Dữ liệu là fixture 5.000 sự kiện, `00:00–00:31 UTC` ngày 01/11/2019; `unknown` là sự kiện thiếu `category_code`.](latex/figures/fig_dashboard_k3s.pdf){width=159mm #fig:dashboard}
 
-**Tính thời gian thực của dashboard.** Mỗi lần làm mới, Grafana truy vấn lại Cassandra chứ không dùng số lưu sẵn; số trong Hình 7 đứng yên vì fixture đã phát hết và stream đã dừng. Khi có sự kiện mới, độ trễ phụ thuộc vào micro-batch của Spark. Stream `kpi_minute` đặt trigger 10 s, nhưng ở Case 1 hai micro-batch ghi nhận được mất 154,5 s (không có sự kiện) và 295,4 s (4.357 sự kiện). Cùng đợt chạy, stream `bronze_sink` không giữ state xử lý 89–109 sự kiện/s, nên nguyên nhân nhiều khả năng là việc ghi state lên HDFS qua DERP relay. Vì vậy cụm này chưa đạt mức cập nhật gần thời gian thực; nhóm chưa đo lại khi 3 máy chung một mạng LAN.
+**Tính thời gian thực của dashboard.** Mỗi lần làm mới, Grafana truy vấn lại Cassandra chứ không dùng số lưu sẵn; số trong Hình 7 đứng yên vì fixture đã phát hết và stream đã dừng. Khi có sự kiện mới, độ trễ phụ thuộc vào micro-batch của Spark. Stream `kpi_minute` đặt trigger 10 s, nhưng ở Case 1 hai micro-batch ghi nhận được mất 154,5 s (không có sự kiện) và 295,4 s (4.357 sự kiện); trong bài kill driver, micro-batch đầu tiên mất 327,3 s cho 2.498 sự kiện. Ở Case 1, stream `bronze_sink` không giữ state xử lý 89–109 sự kiện/s, nên nguyên nhân nhiều khả năng là việc ghi state lên HDFS qua DERP relay. Vì vậy cụm này chưa đạt mức cập nhật gần thời gian thực; nhóm chưa đo lại khi 3 máy chung một mạng LAN.
 
 **Trạng thái cụm và tài nguyên.** Sau khi bật lại, 3 node đều `Ready`; Kafka, Cassandra và HDFS DataNode mỗi loại có đúng một pod trên mỗi máy. Giao diện NameNode cho thấy cả 3 DataNode đang hoạt động và mỗi máy giữ 1.110 block, đúng với `RF=3`. Prometheus ghi nhận CPU toàn cụm 18,1% và RAM 32,9% lúc không có job Spark nào chạy; đây là mức nền, không phải tải khi xử lý.
 
@@ -130,7 +130,16 @@ Phần này ghi nhận kết quả chạy thực tế trên cụm 3 máy vật l
 |---|---|---|
 | Tắt 1/3 HDFS DataNode (`scale 3 → 2`) | `Live datanodes (2)`, có 1.110 under-replicated block nhưng **0 missing block**; `fsck` thư mục Silver báo `HEALTHY`; đọc `silver/events` (413 KB) bình thường. Khi scale lại 3: NameNode nhận đủ 3 DataNode sau 48 s; sau 90 s còn 0 under-replicated block. | **Đạt.** Thời gian phát hiện node chết không đo chính xác được do script bị treo (xem bảng sự cố); log giữ lại mốc `Last contact`. |
 | Tắt 2/3 node Cassandra (`scale 3 → 1`, `RF=3`) | Lần 1 dùng `nodetool stopdaemon`: Kubernetes tự restart container ngay nên chỉ 1 node xuống `DN`, không đạt điều kiện thử. Lần 2: đăng nhập `cqlsh` mới bị từ chối với lỗi `Cannot achieve consistency level LOCAL_QUORUM`. Lần 3 mở phiên `cqlsh` trước khi tắt node: mọi câu lệnh, kể cả `CONSISTENCY ONE`, đều bị chặn ở bước phân quyền với cùng lỗi `LOCAL_QUORUM`. Sau cả 3 lần, cụm phục hồi đủ 3 `UN`, `nodetool repair` chạy xong và đọc mức `ALL` trả đúng giá trị `0,1` đã ghi `QUORUM` lúc đủ node. | **Khác kỳ vọng ban đầu ("ONE thành công").** Cassandra 4.1 đọc `system_auth` theo `auth_read_consistency_level` mặc định `LOCAL_QUORUM` với cache quyền chỉ 2 s, nên khi mất quorum lớp xác thực chọn tính nhất quán (C trong CAP) cho mọi user đăng nhập. Nhóm không hạ tham số này để tránh nới lỏng bảo mật. |
-| Tắt broker Kafka, kill driver Spark | Chưa chạy trên cụm. | Chưa kết luận. |
+| Giết 1/3 broker Kafka (`kill -9`) khi replayer đang gửi | Tắt broker 1 sau khi đã ghi 1.024 bản ghi. Trong khoảng 9–16 s, leader chuyển sang hai broker còn lại và cả 6 partition chỉ còn 2 bản sao đồng bộ. Sau 40 s, broker 1 chạy lại và mọi partition đủ 3 bản sao. Replayer gửi xong 5.000 sự kiện với `delivery_errors=0`; end-offset tăng đúng 5.000. | **Đạt.** 0 mất, 0 trùng. Chưa kiểm tra cảnh báo Prometheus về partition thiếu bản sao có bật hay không. |
+| Xóa cưỡng bức driver Spark `kpi-minute` giữa micro-batch | Tắt lúc đã có `offsets/1` nhưng chưa có `commits/1`; log ghi nhận job ghi dữ liệu bị hủy giữa chừng. Spark Operator tạo driver mới sau 20 s, chuyển từ `k3s-win2` sang `k3s-win1`. Driver mới đọc checkpoint trên HDFS, chạy lại micro-batch 1 và commit sau 463 s. Hai driver xử lý 2.498 + 2.496 + 6 = 5.000 sự kiện. | **Đạt.** Đối soát khớp 305/305 khóa, doanh thu `21.613,68` ở cả hai nhánh. Bài này ghi ra Parquet trên HDFS, chưa thử với sink Cassandra. |
+
+Hai bài Kafka và Spark dùng topic riêng `shoppulse.chaos.events` cùng lake và checkpoint riêng, không đụng dữ liệu Case 1 và Case 2. Thời gian phục hồi lấy theo chu kỳ kiểm tra của script, sai số vài giây với mốc 20 s và 40 s.
+
+![Cụm trong đợt thử ngày 19/12/2026 (giờ UTC). (a) CPU và RAM theo namespace: bài Kafka lúc 16:46, driver Spark bị tắt lúc 17:00 nên đường `compute` sụt rồi tăng lại, đối soát từ 17:10. (b) Spark UI của driver mới: hai executor hoạt động, 136 task hoàn thành, 0 task lỗi; cột Add Time theo giờ Việt Nam.](latex/figures/fig_chaos_k3s.pdf){width=159mm #fig:chaos}
+
+```{=latex}
+\Needspace{14\baselineskip}
+```
 
 **Các sự cố vận hành thực tế đã gặp và cách xử lý.**
 
@@ -144,8 +153,9 @@ Phần này ghi nhận kết quả chạy thực tế trên cụm 3 máy vật l
 | Grafana restart 8 lần; `kube-state-metrics` báo `TLS handshake timeout` | Liveness probe ngắt Grafana lúc đang tải plugin qua relay; gọi API server qua relay bị timeout | Cố định 2 pod lên node control-plane và tăng `initialDelaySeconds` lên `240` (override lúc cài Helm, không sửa values trong repo). |
 | `make k8s-storage` chạm timeout 15 phút | Mỗi node Cassandra mất ~12 phút để pull image và join cụm qua relay | Chạy lại target (có tính idempotent) để hoàn tất Postgres và job khởi tạo schema. |
 | `kill_datanode.sh` treo vô hạn; `cassandra_cap.sh` không giữ được node tắt | Vòng `until` dùng `grep -q` dưới `set -o pipefail` sinh lỗi SIGPIPE; `nodetool stopdaemon` bị K8s khởi động lại container ngay | Viết lại cả 2 script bám sát các bước đã chạy tay; bản viết lại đã kiểm `bash -n` nhưng chưa chạy lại end-to-end trên cụm. |
+| Bài tắt broker Kafka lần 1 chỉ nhận 2.708/5.000 sự kiện | VM `k3s-win2` tự khởi động lại 42 s sau khi tắt broker 1, kéo theo broker 2 và cả pod replayer đang chạy trên máy này. Broker 1 trước đó đã phục hồi sau 18 s. Chưa tìm ra lý do VM khởi động lại | Không tính lần này là đạt hay trượt. Script được sửa để đặt replayer cùng máy với broker 0 và báo "không kết luận" nếu có node hoặc broker khác rớt; lần 2 chạy sạch. |
 
-**Giới hạn của đợt chạy cụm.** Fixture chỉ gồm 5.000 sự kiện (32 phút) và truyền qua Tailscale DERP relay nên không dùng để đánh giá throughput hay latency. Full dataset 110 triệu dòng, chaos tắt Kafka broker / kill Spark driver, đo RPO/RTO và diễn tập restore backup đều chưa thực hiện. Nhóm mới lưu image digest cho node `arm64`; các image `amd64` build riêng trên 2 máy Windows chưa ghi lại digest. Các bản vá trên được kiểm chứng trong VM khi chạy rồi đồng bộ lại vào mã nộp.
+**Giới hạn của đợt chạy cụm.** Fixture chỉ gồm 5.000 sự kiện (32 phút) và truyền qua Tailscale DERP relay nên không dùng để đánh giá throughput hay latency. Mỗi bài chịu lỗi chỉ thử một loại sự cố trên fixture nhỏ; bài Kafka và bài Spark mới đạt một lần, chưa lặp lại. Full dataset 110 triệu dòng, RPO/RTO khi mất dữ liệu hoặc mất cả cụm và diễn tập restore backup đều chưa thực hiện. Nhóm mới lưu image digest cho node `arm64`; các image `amd64` build riêng trên 2 máy Windows chưa ghi lại digest. Các bản vá trên được kiểm chứng trong VM khi chạy rồi đồng bộ lại vào mã nộp.
 
 ## 4. Bài học kinh nghiệm
 
@@ -211,7 +221,7 @@ Tính cửa sổ theo processing time (giờ nhận) thay vì event time (giờ 
 
 `bronze_sink` dùng `append` mode kết hợp checkpoint HDFS; `kpi_minute` dùng `update` mode với watermark 10 phút và `dropDuplicatesWithinWatermark(event_id)`; `category_summary` dùng `complete` mode cho bảng tổng hợp lũy kế minh họa (không thay thế cho KPI phút có khử trùng). Khi đọc sink Parquet ở pha smoke, chỉ lấy phiên bản `batch_id` mới nhất cho từng khóa. Các job stateful session (`applyInPandasWithState`) và timeout theo event time là nhánh mở rộng có ranh giới nghiệm thu riêng.
 
-**Minh chứng:** fixture local kiểm chứng cả ca sự kiện đến trễ trong hạn watermark lẫn ca quá hạn watermark và đối chiếu từng cửa sổ. Trên cụm k3s 3 máy (mục 3.4), lượt smoke 5.000 sự kiện khớp 305/305 khóa phút kể cả sau khi restart có kiểm soát từ checkpoint HDFS giữa micro-batch; bài chaos kill driver, full dataset và các job stateful mở rộng chưa đo trên cụm.
+**Minh chứng:** fixture local kiểm chứng cả ca sự kiện đến trễ trong hạn watermark lẫn ca quá hạn watermark và đối chiếu từng cửa sổ. Trên cụm k3s 3 máy (mục 3.4), lượt smoke 5.000 sự kiện khớp 305/305 khóa phút kể cả sau khi restart có kiểm soát từ checkpoint HDFS giữa micro-batch và sau khi driver bị xóa cưỡng bức giữa micro-batch; full dataset và các job stateful mở rộng chưa đo trên cụm.
 
 #### Key Takeaways
 
@@ -387,7 +397,7 @@ Kafka broker, Spark driver hoặc DataNode/Cassandra node có thể ngắt kết
 
 Xác định rõ ranh giới khôi phục ở cả ba khâu: producer (`acks=all`, idempotence), Spark Structured Streaming (checkpoint offset + state) và sink (Cassandra upsert theo khóa chính; HDFS Parquet ghi đè theo `batch_id`). Khi thử sự cố, cần ghi lại mốc lỗi, quá trình khôi phục tiến độ, kiểm đếm bản ghi thiếu/trùng và thời điểm hệ thống ổn định trở lại. Chạy tách biệt pha smoke baseline với các kịch bản chaos.
 
-**Minh chứng:** integration test local đã kiểm chứng restart không phát sinh bản ghi trùng ở sink. Trên cụm k3s 3 máy (mục 3.4): tắt 1/3 HDFS DataNode cho 0 missing block và vẫn đọc `silver/events` bình thường; job `kpi-minute` khởi động lại từ checkpoint giữa micro-batch rồi đối soát khớp 305/305 khóa; tắt 2/3 node Cassandra khiến lớp xác thực từ chối mọi câu lệnh (kể cả `ONE`), và `nodetool repair` đưa 3 bản sao về cùng giá trị sau khi phục hồi. Các kịch bản tắt Kafka broker, kill Spark driver, diễn tập khôi phục backup và đo RPO/RTO trên cụm chưa thực hiện.
+**Minh chứng:** integration test local đã kiểm chứng restart không phát sinh bản ghi trùng ở sink. Trên cụm k3s 3 máy (mục 3.4): tắt 1/3 HDFS DataNode cho 0 missing block và vẫn đọc `silver/events` bình thường; job `kpi-minute` khởi động lại từ checkpoint giữa micro-batch rồi đối soát khớp 305/305 khóa, cả khi restart có kiểm soát lẫn khi driver bị xóa cưỡng bức (driver mới sau 20 s); giết 1/3 broker Kafka lúc đang gửi không làm mất hay trùng bản ghi nào trong 5.000 sự kiện (đủ 3 bản sao sau 40 s); tắt 2/3 node Cassandra khiến lớp xác thực từ chối mọi câu lệnh (kể cả `ONE`), và `nodetool repair` đưa 3 bản sao về cùng giá trị sau khi phục hồi. Diễn tập khôi phục backup và đo RPO/RTO khi mất dữ liệu hoặc mất cả cụm chưa thực hiện.
 
 #### Key Takeaways
 
