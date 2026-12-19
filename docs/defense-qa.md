@@ -39,3 +39,6 @@ Từ silver trở đi chỉ còn `user_key = SHA-256(salt‖user_id)`. Salt nằ
 
 **12. NameNode chết thì sao?**
 HDFS không đọc/ghi được, đây là điểm chết đơn lẻ. Bản triển khai của nhóm có 1 NameNode vì giới hạn RAM. Giải pháp chuẩn là HA với 2 NameNode active/standby và Quorum Journal Nodes (slide 3.3), có nêu trong báo cáo. Metadata (fsimage + edit log) nằm trên PVC nên pod khởi động lại không mất dữ liệu.
+
+**13. Dashboard này là ảnh tĩnh à?**
+Không. Mỗi lần làm mới, Grafana truy vấn lại bảng `kpi_minute` trong Cassandra. Số đứng yên vì tập 5.000 sự kiện đã phát hết và stream đã dừng; có sự kiện mới thì Spark cập nhật Cassandra và dashboard đổi theo. Phát lại đúng tập cũ thì số không tăng, vì sự kiện trùng `event_id` hoặc đến sau watermark bị loại. Trên cụm 3 nơi, một micro-batch có state mất tới 295 s do mạng đi qua relay, nên chưa phải gần thời gian thực (mục 3.4 báo cáo).

@@ -81,7 +81,7 @@ This is a real run on a three-machine cluster using a **small fixture of 5,000 R
 
 ![Measured placement of components on the three-machine k3s cluster during Case 2, from `kubectl get pods -o wide`. Each machine holds one Kafka, HDFS and Cassandra replica.](latex/figures/fig_cluster3_en.pdf){width=159mm #fig:cluster3}
 
-**Case 1: A+B smoke and per-minute reconciliation.** Fully isolated: topic `shoppulse.smoke.events`, lake `/shoppulse/lake-smoke`, checkpoints `/shoppulse/checkpoints-smoke`.
+**Case 1: A+B smoke and per-minute reconciliation.** The run is fully isolated. It uses the topic `shoppulse.smoke.events`, the lake `/shoppulse/lake-smoke` and the checkpoints `/shoppulse/checkpoints-smoke`.
 
 | Step | Result |
 |---|---|
@@ -92,9 +92,21 @@ This is a real run on a three-machine cluster using a **small fixture of 5,000 R
 
 **Case 2: Cassandra serving layer.** Three Cassandra nodes `UN`, one per machine. The serving streams read `shoppulse.events` and write KPIs to Cassandra. Replay sent 5,000 records in 33.4 s with `delivery_errors` 0, and the `kpi_minute` checkpoint committed all 5,000 offsets. Reading `kpi_minute` through `cassandra-2` (the node on the Mac) gives 305 keys, 4,894 views, 52 carts, 54 purchase events and revenue 21,613.68, **identical to Case 1**.
 
-**Visualization (8C).** Grafana uses the Cassandra plugin with the read-only account `dashboard_reader` at consistency `ONE`. Datasource test: Connected. The views-per-minute panel for category `computers` shows all 32 points from 00:00 to 00:31 UTC and matches a `cqlsh` sample. Original screenshots: `monitoring/grafana_datasource_connected.png`, `monitoring/grafana_kpi_minute.png`.
+**Visualization (8C).** Grafana uses the Cassandra plugin with the read-only account `dashboard_reader` at consistency `ONE`; the datasource test reports Connected. The business dashboard (`dashboards/grafana/realtime-business.json`) reads `kpi_minute` directly and shows total views, carts, purchases and revenue, per-minute series and a per-category table. The screenshot was taken on the evening of 19 December 2026, **after all three machines had been shut down and restarted, with no new replay**: the four totals still equal those of Case 1 and Case 2, so the Cassandra data survived a full cluster stop. Original screenshots are in `monitoring/`, including the datasource test `grafana_datasource_connected.png`.
 
-![Grafana reading the Cassandra `kpi_minute` table directly on the cluster. (a) Views per minute for category computers, 32 points; the time axis uses browser time (UTC+7), i.e. 00:00–00:31 UTC. (b) The datasource uses the read-only account `dashboard_reader` at consistency ONE; connection test: Connected.](latex/figures/fig_grafana_k3s.pdf){width=150mm #fig:grafana}
+![Business dashboard in Grafana, reading the Cassandra `kpi_minute` table directly on the three-machine cluster (labels in Vietnamese). Top row: total views, carts, purchases, revenue. Middle: views and revenue per minute by category. Bottom: carts and purchases per minute for electronics, and totals by category. Data: the 5,000-event fixture, 00:00–00:31 UTC on 1 November 2019; `unknown` means a missing `category_code`.](latex/figures/fig_dashboard_k3s.pdf){width=159mm #fig:dashboard}
+
+**How live the dashboard is.** Each refresh queries Cassandra again; nothing is precomputed in Grafana. The numbers in Figure 7 are steady because the fixture has been fully replayed and the streams are stopped. With new events, freshness depends on Spark micro-batches. The `kpi_minute` trigger is 10 s, but two micro-batches recorded in Case 1 took 154.5 s (no events) and 295.4 s (4,357 events). In the same case the stateless `bronze_sink` stream processed 89–109 events/s, so the likely cause is writing state to HDFS over the DERP relays. This cluster therefore did not reach near-real-time updates, and the team has not repeated the measurement with all three machines on one LAN.
+
+**Cluster state and resources.** After the restart all 3 nodes are `Ready`, and Kafka, Cassandra and the HDFS DataNodes each have exactly one pod per machine. The NameNode UI shows 3 DataNodes in service with 1,110 blocks each, consistent with RF 3. Prometheus reports 18.1% cluster CPU and 32.9% memory with no Spark job running; this is the idle baseline, not processing load.
+
+![Cluster resources by namespace, collected by Prometheus in the first 15 minutes after the restart, with no Spark job running.](latex/figures/fig_resources_k3s.pdf){width=159mm #fig:resources}
+
+![The cluster after restarting all three machines. (a) `kubectl get nodes` and the Kafka and storage pods with their nodes. (b) HDFS NameNode UI: 3 DataNodes in service, 1,110 blocks each.](latex/figures/fig_cluster_ui_k3s.pdf){width=159mm #fig:clusterui}
+
+```{=latex}
+\Needspace{16\baselineskip}
+```
 
 **Case 3: fault tolerance.**
 
@@ -109,7 +121,7 @@ This is a real run on a three-machine cluster using a **small fixture of 5,000 R
 | Incident | Cause | Fix |
 |---|---|---|
 | win2 extremely slow: load 15, `sy` 63–72%, 25–38 runnable tasks on 4 vCPUs | VirtualBox running on top of Hyper-V (`HypervisorPresent: True`) | Disabled `hypervisorlaunchtype` and Memory Integrity on that host and rebooted; the VM then failed to resume from a stale saved state (`VERR_SSM_LOAD_CONFIG_MISMATCH`), fixed with `VBoxManage discardstate`. |
-| Spark Operator controller `OOMKilled` | 256 MiB limit too small when two streams are submitted together | Raised to 512 MiB request / 1 GiB limit (`spark-operator-values.yaml`). |
+| Spark Operator controller `OOMKilled` | 256 MiB limit too small when two streams are submitted together | Raised to 512 MiB request / 1 GiB limit in the Spark Operator values file. |
 | Stream SparkApplications failed: `Label with key spark-role is not allowed` | Manifests declared `spark-role`, a label reserved by Spark | Removed it from the 7 stream manifests and the Airflow template; Spark adds it itself, so the PodMonitor and chaos scripts still match. |
 | `hdfs-init` job failed | `hdfs dfs -setfacl` accepts only one path | Loop over `lake` and `lake-smoke`. |
 | `shoppulse/*` images deleted, pods `ErrImagePull` | Mac VM disk reached 86% and k3s garbage-collected unused images | Re-imported and gave `shoppulse/*` the containerd pinned label on all 3 nodes, pruned build cache and duplicate Docker copies (disk down to 64%). |

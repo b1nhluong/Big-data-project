@@ -17,6 +17,7 @@ grafana:
     dashboards: {enabled: true, label: grafana_dashboard, searchNamespace: ALL}
   additionalDataSources:
     - name: Cassandra
+      uid: PE3297E400DFF12FE  # trùng UID Grafana tự sinh từ tên; dashboards/grafana/build.py dùng UID này
       type: hadesarchitect-cassandra-datasource
       url: cassandra.storage.svc.cluster.local:9042
       jsonData: {keyspace: shoppulse, consistency: ONE, user: dashboard_reader}
