@@ -404,7 +404,6 @@ def read_chaos(ctx: Context):
 
     spark = (root / "chaos_spark_driver.log").read_text(encoding="utf-8")
     kill = _clock(re.search(r"kill driver lúc \S+T([\d:]+)Z", spark).group(1))
-    driver = int(re.search(r"driver mới \(uid.*?chạy sau (\d+) s", spark).group(1))
     batches = []
     for name in ("chaos_driver_1.log", "chaos_driver_2.log"):
         text = (root / name).read_text(encoding="utf-8", errors="replace")
@@ -415,11 +414,11 @@ def read_chaos(ctx: Context):
             batches.append((int(batch), int(count), stop - int(millis) / 1000, stop))
     metrics = json.loads((root / "prometheus_chaos_window.json").read_text(encoding="utf-8"))
     times = [_clock(x) - kill for x in metrics["time_utc"]]
-    return polls, restored, driver, batches, times, metrics["cpu_cores_by_component"]
+    return polls, restored, batches, times, metrics["cpu_cores_by_component"]
 
 
 def chaos_recovery(ctx: Context):
-    polls, restored, driver, batches, times, cpu = read_chaos(ctx)
+    polls, restored, batches, times, cpu = read_chaos(ctx)
     fig = canvas(7.05, "", ctx.t("ĐO TRÊN CỤM K3S 3 MÁY · 5.000 SỰ KIỆN · 19/12/2026", "MEASURED ON 3-MACHINE K3S · 5,000 EVENTS · 19 DEC 2026"),
                  ctx.t("Mỗi bài một lần chạy đạt. (a) script kiểm tra mỗi 7–9 s; (c) trung bình trượt 2 phút.",
                        "One passing run per test. (a) polled every 7–9 s; (c) 2-minute moving average."))

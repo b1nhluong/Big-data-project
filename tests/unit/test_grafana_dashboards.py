@@ -20,7 +20,7 @@ def test_datasource_uids_match_cluster():
 
 def test_business_queries_hit_partitions_of_kpi_minute():
     schema = (ROOT / "serving/cassandra/schema.cql").read_text(encoding="utf-8")
-    table = re.search(r"TABLE IF NOT EXISTS kpi_minute \((.*?)PRIMARY KEY", schema, re.S).group(1)
+    table = re.search(r"TABLE IF NOT EXISTS kpi_minute \((.*?)PRIMARY KEY", schema, re.DOTALL).group(1)
     columns = set(re.findall(r"(\w+) (?:date|text|timestamp|bigint|double)", table))
     for panel in BIZ["panels"]:
         for target in panel["targets"]:

@@ -81,8 +81,9 @@ ALL_DAY = ("FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 IN ("
 
 def per_minute(metric, cat, alias="{{cat_l1}}"):
     """Một truy vấn = một partition (day, cat_l1). Plugin đòi thứ tự cột: tên chuỗi, giá trị, thời gian."""
-    return (f"SELECT cat_l1, CAST({metric} AS double) AS {metric}, window_start FROM shoppulse.kpi_minute "
-            f"WHERE day = '${{day}}' AND cat_l1 = '{cat}' ORDER BY window_start ASC", alias)
+    cql = (f"SELECT cat_l1, CAST({metric} AS double) AS {metric}, window_start FROM shoppulse.kpi_minute "
+           f"WHERE day = '${{day}}' AND cat_l1 = '{cat}' ORDER BY window_start ASC")
+    return cql, alias
 
 
 def cql_panel(pid, title, queries, x, y, w=12, h=9, kind="timeseries", unit="short", **extra):
@@ -118,8 +119,8 @@ biz = dashboard("shoppulse-realtime", "ShopPulse — Kinh doanh realtime (speed 
               [per_minute("carts", "electronics", "thêm giỏ"), per_minute("purchases", "electronics", "mua")],
               0, 13, defaults={**BARS, "decimals": 0}),
     cql_panel(8, "Tổng hợp theo nhóm hàng",
-              [("SELECT cat_l1, sum(views) AS views, sum(carts) AS carts, sum(purchases) AS purchases, "
-                f"sum(revenue) AS revenue {ALL_DAY} GROUP BY day, cat_l1", "")],
+              [(("SELECT cat_l1, sum(views) AS views, sum(carts) AS carts, sum(purchases) AS purchases, "
+                 f"sum(revenue) AS revenue {ALL_DAY} GROUP BY day, cat_l1"), "")],
               12, 13, kind="table", unit="locale", defaults={"custom": {"minWidth": 80}},
               overrides=[{"matcher": {"id": "byName", "options": "Doanh thu"},
                           "properties": [{"id": "unit", "value": "prefix:$"}, {"id": "decimals", "value": 2}]}],
