@@ -56,3 +56,5 @@ Kỳ vọng của `tests/chaos/cassandra_cap.sh`: tắt 2/3 node, khi đó `CONS
 ## Bổ sung tối 19/12/2026
 
 Lúc viết ghi chép này, `kill_kafka_broker.sh` và `kill_streaming_driver.sh` chưa chạy. Cả hai đã chạy và đạt tối 19/12/2026, xem `chaos/chaos_kafka_broker.log`, `chaos/chaos_spark_driver.log` và bảng trong [docs/chaos.md](../../chaos.md).
+
+Kiểm tra ngày 20/12/2026: cụm chỉ có các luật mặc định của kube-prometheus-stack. `prometheus-rules.yaml` và `podmonitors.yaml` của nhóm chưa được `apply`, vì lúc cài chỉ chạy lệnh Helm chứ không chạy `make k8s-monitoring`. Do đó hai bài trên không có cảnh báo nào về broker hay streaming.

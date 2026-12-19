@@ -5,6 +5,7 @@ Bài tập lớn IT4931, nhóm 5 người. Bản này hợp nhất mã thiết k
 ## Phạm vi và bằng chứng
 
 - Mã triển khai gồm CSV / Kafka, Spark batch và streaming, HDFS, Cassandra / Redis, Trino, API, MLlib / GraphFrames, MapReduce, giám sát và Airflow. Có mã/manifest **không đồng nghĩa** đã chạy thành công trên cụm.
+- Kết quả chạy thật trên cụm k3s 3 máy (fixture 5.000 sự kiện, 18–19/12/2026): [bằng chứng](docs/evidence/cluster-3nodes/README.md), [bốn bài chịu lỗi](docs/chaos.md) và mục 3.4 [báo cáo](docs/report/bao-cao.md). Chưa chạy full dataset, Trino, API và ML trên cụm.
 - Số liệu nhóm đo bằng CSV REES46 thật trên máy local nằm ở [EDA](docs/eda.md) và hai JSON [CSV/Parquet](benchmarks/results/csv_to_parquet.json), [Silver](benchmarks/results/silver_dq.json). Bằng chứng mẫu tham khảo không thay số liệu nhóm hoặc số đo trên cụm.
 - Smoke local mặc định chỉ chạy luồng nhỏ CSV → Parquet → Silver → KPI và hai Spark streaming đọc JSON; không gọi Kafka/HDFS thật. Các pha cụm và phần cần đo riêng ở [runbook](docs/runbook.md).
 

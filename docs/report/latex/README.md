@@ -43,11 +43,9 @@ cd figures/src && make && make clean
 
 Trên Overleaf: các file `fig_*.pdf` đã có sẵn, không cần biên dịch lại trừ khi sửa hình.
 
-## Cần điền trước khi nộp
+## Ô trống trong bản cũ
 
-- `cover/report_vi.tex`, `cover/report_en.tex`: số nhóm, họ tên, MSSV, link repo.
-- `chapters/*/05_*`: tên thành viên trong bảng phân công.
-- Các ô `[Cần đo trên cụm]` / `[To be measured on the cluster]` sau khi chạy trên cụm k3s.
+Các ô `[Cần đo trên cụm]`, `[To be measured on the cluster]` và bảng phân công trong `chapters/` thuộc bản cũ, không được cập nhật. Số liệu cụm hiện hành nằm ở mục 3.4 của [bao-cao.md](../bao-cao.md).
 
 ## Quy ước
 
