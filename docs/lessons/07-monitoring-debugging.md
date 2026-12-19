@@ -37,8 +37,8 @@
 | Hạng mục | Trạng thái / Kết quả |
 |---|---|
 | Số metric streaming tự xuất / số luật cảnh báo Prometheus / số dashboard sinh bằng mã | 9 metric/query · 8 `PrometheusRule` · 2 dashboard Grafana |
-| Log aggregation & structured JSON logging | Đã cấu hình chart chính thức `grafana/loki` + `grafana/promtail` + `additionalDataSources` + `LOG_FORMAT=json` _(kiểm chứng end-to-end khi dựng cụm k3s)_ |
-| Thời gian kích hoạt cảnh báo trong chaos test trên cụm (flash sale ×10, kill driver, tắt broker) | _(đo khi chạy tuần 10 trên cụm k3s)_ |
+| Log aggregation & structured JSON logging | Đã cấu hình chart chính thức `grafana/loki` + `grafana/promtail` + `additionalDataSources` + `LOG_FORMAT=json` _(Loki/Promtail chưa cài trên cụm)_ |
+| Thời gian kích hoạt cảnh báo trong chaos test trên cụm (flash sale ×10, kill driver, tắt broker) | Chưa đo: luật cảnh báo và PodMonitor của nhóm chưa được cài lên cụm 3 máy khi chạy chaos (19/12/2026) |
 
 #### Key Takeaways
 - Hai chỉ số "sống còn" nhất của hệ streaming là **tỉ lệ tốc độ xử lý / tốc độ vào** và **Kafka consumer lag** — mọi sự cố hiệu năng đều lộ ra ở đây trước khi người dùng thấy dashboard trễ.

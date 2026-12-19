@@ -35,8 +35,8 @@
 
 | Chỉ số | Local (đo thực tế) | Cụm K8s (đo khi triển khai thật) |
 |---|---|---|
-| Kiểm thử tích hợp Exactly-Once (`append` + `update` + `complete`, bơm 5% trùng, chạy 3 lần) | **PASS 100%** (0 mất, 0 trùng) | _(kiểm chứng với `kill_streaming_driver.sh`)_ |
-| Đối soát `kpi_minute` vs Batch (bơm 1% trùng, 2% trễ ≤ 15′) | Khớp **100%** lượt xem & đơn mua, sai số doanh thu **0,0%** | _(đo trên cụm)_ |
+| Kiểm thử tích hợp Exactly-Once (`append` + `update` + `complete`, bơm 5% trùng, chạy 3 lần) | **PASS 100%** (0 mất, 0 trùng) | Kill driver giữa micro-batch: khớp **305/305** khóa phút (fixture 5.000 sự kiện, sink Parquet) |
+| Đối soát `kpi_minute` vs Batch (bơm 1% trùng, 2% trễ ≤ 15′) | Khớp **100%** lượt xem & đơn mua, sai số doanh thu **0,0%** | Khớp **305/305** khóa phút, doanh thu lệch 0 (fixture 5.000 sự kiện, không bơm trùng/trễ) |
 | Sự kiện trễ > 600 s trong kịch bản local / Cảnh báo bỏ giỏ & bot | 386 / 60.608; 1.226 bỏ giỏ, 21 bot | _(đo với trigger 10–30 s)_ |
 | Thông lượng `sessions` local | ~1.100 dòng/giây | _(đo với RocksDB + 2 executor)_ |
 

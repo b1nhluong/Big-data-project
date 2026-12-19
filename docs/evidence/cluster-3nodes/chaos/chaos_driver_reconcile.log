@@ -1,0 +1,47 @@
+26/12/19 17:11:13 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+26/12/19 17:11:18 INFO SparkContext: Running Spark version 3.5.7
+26/12/19 17:11:18 INFO SparkContext: OS info Linux, 6.8.0-155-generic, amd64
+26/12/19 17:11:18 INFO SparkContext: Java version 17.0.16
+26/12/19 17:11:18 INFO ResourceUtils: ==============================================================
+26/12/19 17:11:18 INFO ResourceUtils: No custom resources configured for spark.driver.
+26/12/19 17:11:18 INFO ResourceUtils: ==============================================================
+26/12/19 17:11:18 INFO SparkContext: Submitted application: shoppulse-reconciliation
+26/12/19 17:11:19 INFO ResourceProfile: Default ResourceProfile created, executor resources: Map(cores -> name: cores, amount: 1, script: , vendor: , memory -> name: memory, amount: 1024, script: , vendor: , offHeap -> name: offHeap, amount: 0, script: , vendor: ), task resources: Map(cpus -> name: cpus, amount: 1.0)
+26/12/19 17:11:19 INFO ResourceProfile: Limiting resource is cpus at 1 tasks per executor
+26/12/19 17:11:19 INFO ResourceProfileManager: Added ResourceProfile id: 0
+26/12/19 17:11:19 INFO SecurityManager: Changing view acls to: spark
+26/12/19 17:11:19 INFO SecurityManager: Changing modify acls to: spark
+26/12/19 17:11:19 INFO SecurityManager: Changing view acls groups to: 
+26/12/19 17:11:19 INFO SecurityManager: Changing modify acls groups to: 
+26/12/19 17:11:19 INFO SecurityManager: SecurityManager: authentication disabled; ui acls disabled; users with view permissions: spark; groups with view permissions: EMPTY; users with modify permissions: spark; groups with modify permissions: EMPTY
+26/12/19 17:11:21 INFO Utils: Successfully started service 'sparkDriver' on port 7078.
+26/12/19 17:11:21 INFO SparkEnv: Registering MapOutputTracker
+26/12/19 17:11:22 INFO SparkEnv: Registering BlockManagerMaster
+26/12/19 17:11:22 INFO BlockManagerMasterEndpoint: Using org.apache.spark.storage.DefaultTopologyMapper for getting topology information
+26/12/19 17:11:22 INFO BlockManagerMasterEndpoint: BlockManagerMasterEndpoint up
+26/12/19 17:11:22 INFO SparkEnv: Registering BlockManagerMasterHeartbeat
+26/12/19 17:11:22 INFO DiskBlockManager: Created local directory at /var/data/spark-ce428256-9ffe-456d-86c2-fe4d7fd30d48/blockmgr-a1ac3b23-f02d-4b8e-8441-af0f30be1b09
+26/12/19 17:11:22 INFO MemoryStore: MemoryStore started with capacity 413.9 MiB
+26/12/19 17:11:22 INFO SparkEnv: Registering OutputCommitCoordinator
+26/12/19 17:11:24 INFO JettyUtils: Start Jetty 0.0.0.0:4040 for SparkUI
+26/12/19 17:11:24 INFO Utils: Successfully started service 'SparkUI' on port 4040.
+26/12/19 17:11:26 INFO SparkKubernetesClientFactory: Auto-configuring K8S client using current context from users K8S config file
+26/12/19 17:11:38 INFO ExecutorPodsAllocator: Going to request 1 executors from Kubernetes for ResourceProfile Id: 0, target: 1, known: 0, sharedSlotFromPendingPods: 2147483647.
+26/12/19 17:11:38 INFO ExecutorPodsAllocator: Found 0 reusable PVCs from 0 PVCs
+26/12/19 17:11:39 INFO BasicExecutorFeatureStep: Decommissioning not enabled, skipping shutdown script
+26/12/19 17:11:41 INFO Utils: Successfully started service 'org.apache.spark.network.netty.NettyBlockTransferService' on port 7079.
+26/12/19 17:11:41 INFO NettyBlockTransferService: Server created on reconcile-chaos-af78e0a28f48f812-driver-svc.compute.svc 10.42.3.57:7079
+26/12/19 17:11:41 INFO BlockManager: Using org.apache.spark.storage.RandomBlockReplicationPolicy for block replication policy
+26/12/19 17:11:41 INFO BlockManagerMaster: Registering BlockManager BlockManagerId(driver, reconcile-chaos-af78e0a28f48f812-driver-svc.compute.svc, 7079, None)
+26/12/19 17:11:42 INFO BlockManagerMasterEndpoint: Registering block manager reconcile-chaos-af78e0a28f48f812-driver-svc.compute.svc:7079 with 413.9 MiB RAM, BlockManagerId(driver, reconcile-chaos-af78e0a28f48f812-driver-svc.compute.svc, 7079, None)
+26/12/19 17:11:42 INFO BlockManagerMaster: Registered BlockManager BlockManagerId(driver, reconcile-chaos-af78e0a28f48f812-driver-svc.compute.svc, 7079, None)
+26/12/19 17:11:42 INFO BlockManager: Initialized BlockManager: BlockManagerId(driver, reconcile-chaos-af78e0a28f48f812-driver-svc.compute.svc, 7079, None)
+26/12/19 17:11:56 INFO KubernetesClusterSchedulerBackend$KubernetesDriverEndpoint: No executor found for 10.42.1.41:52200
+26/12/19 17:11:57 INFO KubernetesClusterSchedulerBackend$KubernetesDriverEndpoint: Registered executor NettyRpcEndpointRef(spark-client://Executor) (10.42.1.41:52214) with ID 1,  ResourceProfileId 0
+26/12/19 17:11:57 INFO KubernetesClusterSchedulerBackend: SchedulerBackend is ready for scheduling beginning after reached minRegisteredResourcesRatio: 0.8
+26/12/19 17:11:58 INFO BlockManagerMasterEndpoint: Registering block manager 10.42.1.41:38189 with 413.9 MiB RAM, BlockManagerId(1, 10.42.1.41, 38189, None)
+2026-12-19 17:21:10,426 INFO shoppulse.io: Đã ghi hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/lake-chaos-1219-165107/gold/reconciliation
+2026-12-19 17:21:15,854 INFO shoppulse.io: Báo cáo reconciliation -> hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/lake-chaos-1219-165107/reports/reconciliation/1797700870427763975
+2026-12-19 17:21:15,854 INFO shoppulse.reconciliation: Đối soát theo phút: {'b_views': 4894, 's_views': 4894, 'b_carts': 52, 's_carts': 52, 'b_purchases': 54, 's_purchases': 54, 'b_revenue': 21613.68, 's_revenue': 21613.68, 'abs_diff_views_sum': 0, 'abs_diff_carts_sum': 0, 'abs_diff_purchases_sum': 0, 'abs_diff_revenue_sum': 0.0, 'total_keys': 305, 'exact_match_keys': 305, 'mismatched_keys': 0, 'missing_in_speed_keys': 0, 'extra_in_speed_keys': 0, 'key_exact_match_pct': 100.0, 'all_keys_matched': True, 'drop_last_window': False, 'range_start': '2019-11-01 00:00:00', 'range_end': '2019-11-01 00:31:00', 'views_match_pct': 100.0, 'purchases_match_pct': 100.0, 'revenue_rel_error_pct': 0.0}
+2026-12-19 17:21:15,855 INFO py4j.clientserver: Closing down clientserver connection
+26/12/19 17:21:16 WARN ExecutorPodsWatchSnapshotSource: Kubernetes client has been closed.

@@ -1,6 +1,6 @@
 % Preamble dùng chung cho cả ba tài liệu. Biên dịch bằng XeLaTeX.
 \usepackage[left=3cm,right=2cm,top=2.5cm,bottom=2.5cm]{geometry}
-\usepackage[dvipsnames,svgnames,x11names]{xcolor}
+\usepackage[table,dvipsnames,svgnames,x11names]{xcolor}
 \usepackage{amsmath,amssymb}
 \usepackage{fontspec}
 % Times New Roman nếu máy có (macOS, Windows); nếu không (Overleaf, Linux) dùng TeX Gyre Termes, cùng dáng chữ.
@@ -15,7 +15,7 @@
 \setstretch{1.2}
 \usepackage{parskip}
 \setlength{\parskip}{4pt}
-\setlength{\emergencystretch}{3em}
+\setlength{\emergencystretch}{4em}
 
 % ---- Bảng, hình -------------------------------------------------------------
 \usepackage{longtable,booktabs,array,calc}
@@ -23,7 +23,8 @@
 \makeatletter
 \patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
 \makeatother
-\AtBeginEnvironment{longtable}{\small}
+\AtBeginEnvironment{longtable}{\small\renewcommand{\arraystretch}{1.25}\setlength{\extrarowheight}{2pt}\setlength{\tabcolsep}{5pt}}
+\usepackage{needspace}
 \usepackage{footnotehyper}
 \makesavenoteenv{longtable}
 \newcounter{none}

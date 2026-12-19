@@ -1,4 +1,4 @@
-"""Build five Vietnamese/English ShopPulse charts from frozen local evidence.
+"""Build six Vietnamese/English ShopPulse charts from frozen local evidence.
 
 Source PDFs have a fixed 159 mm width. This reads the evidence; it does not
 rerun Spark or alter measurements. Use --out to place outputs elsewhere.
@@ -384,12 +384,111 @@ def ml_graph(ctx: Context):
     return fig
 
 
+CLUSTER = Path("docs/evidence/cluster-3nodes/chaos")
+DONE = "#1F78B4"  # checked against ORANGE for colour-vision deficiency
+
+
+def _clock(text: str) -> float:
+    hours, minutes, seconds = text.split(":")
+    return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+
+
+def read_chaos(ctx: Context):
+    """Recovery timings from the k3s chaos logs; nothing is typed in by hand."""
+    root = ctx.repo / CLUSTER
+    kafka = (root / "chaos_kafka_broker.log").read_text(encoding="utf-8")
+    polls = [tuple(map(int, row)) for row in re.findall(r"^\+(\d+) s \|.*?ISR = (\d+)/(\d+)", kafka, re.MULTILINE)]
+    before = re.search(r"TRƯỚC SỰ CỐ.*?\n((?:\s+Topic:.*\n)+)", kafka).group(1)
+    polls.insert(0, (0, len(re.findall(r"Leader: 1\b", before)), 0))
+    restored = int(re.search(r"PHỤC HỒI.*sau (\d+) s", kafka).group(1))
+
+    spark = (root / "chaos_spark_driver.log").read_text(encoding="utf-8")
+    kill = _clock(re.search(r"kill driver lúc \S+T([\d:]+)Z", spark).group(1))
+    batches = []
+    for name in ("chaos_driver_1.log", "chaos_driver_2.log"):
+        text = (root / name).read_text(encoding="utf-8", errors="replace")
+        ends = re.findall(r"^\S+ ([\d:]+) WARN ProcessingTimeExecutor.*spent (\d+) milliseconds", text, re.MULTILINE)
+        rows = re.findall(r"\[kpi_minute\] batch=(\d+) rows=(\d+)", text)
+        for (end, millis), (batch, count) in zip(ends, rows, strict=True):
+            stop = _clock(end) - kill
+            batches.append((int(batch), int(count), stop - int(millis) / 1000, stop))
+    metrics = json.loads((root / "prometheus_chaos_window.json").read_text(encoding="utf-8"))
+    times = [_clock(x) - kill for x in metrics["time_utc"]]
+    return polls, restored, batches, times, metrics["cpu_cores_by_component"]
+
+
+def chaos_recovery(ctx: Context):
+    polls, restored, batches, times, cpu = read_chaos(ctx)
+    fig = canvas(7.05, "", ctx.t("ĐO TRÊN CỤM K3S 3 MÁY · 5.000 SỰ KIỆN · 19/12/2026", "MEASURED ON 3-MACHINE K3S · 5,000 EVENTS · 19 DEC 2026"),
+                 ctx.t("Mỗi bài một lần chạy đạt. (a) script kiểm tra mỗi 7–9 s; (c) trung bình trượt 2 phút.",
+                       "One passing run per test. (a) polled every 7–9 s; (c) 2-minute moving average."))
+
+    def lines(ax, xlabel):
+        for side in ("top", "right", "left"):
+            ax.spines[side].set_visible(False)
+        ax.spines["bottom"].set_color(RULE)
+        ax.grid(axis="y", color=RULE, linewidth=0.6)
+        ax.tick_params(length=0, labelsize=MIN_PT)
+        ax.set_xlabel(xlabel)
+
+    panel(fig, 5.97, ctx.t("(a) Giết broker Kafka 1: số partition (trên tổng 6)", "(a) Kafka broker 1 killed: partitions (out of 6)"))
+    ax = axes(fig, 4.45, 1.12, left=0.14)
+    xs = [x for x, _, _ in polls]
+    for index, color, label in ((2, ORANGE, ctx.t("chỉ còn 2 bản sao đồng bộ", "down to 2 in-sync replicas")),
+                                (1, DONE, ctx.t("có leader ở broker 1", "led by broker 1"))):
+        ax.plot(xs, [row[index] for row in polls], color=color, linewidth=1.8, marker="o", markersize=4.5, label=label)
+    ax.axvline(restored, color=MUTED, linewidth=0.9, linestyle=(0, (3, 2)))
+    ax.text(restored + 1.5, 5.0, ctx.t(f"{restored} s: broker chạy lại, đủ 3 bản sao", f"{restored} s: broker back, 3 replicas again"), fontsize=MIN_PT)
+    ax.set_ylim(-0.3, 6.6)
+    ax.set_yticks([0, 2, 4, 6])
+    ax.set_xlim(-2, max(xs) + 2)
+    lines(ax, ctx.t("Giây kể từ khi tắt broker", "Seconds after the broker was killed"))
+    ax.legend(loc="lower left", bbox_to_anchor=(-0.01, 1.0), ncols=2, frameon=False, borderaxespad=0, handlelength=1.6)
+
+    panel(fig, 3.72, ctx.t("(b) Xóa driver Spark: micro-batch và số sự kiện", "(b) Spark driver deleted: micro-batches and their events"))
+    ax = axes(fig, 2.42, 1.18, left=0.14)
+    first = batches[0]
+    resumed = batches[1]
+    bars = [(first[2], first[3], 1, DONE, f"batch 0: {ctx.n(first[1])}"),
+            (first[3], 0, 1, ORANGE, ""),
+            (0, resumed[2], 0, GREY, "")]
+    bars += [(b[2], b[3], 0, DONE, f"batch {b[0]}: {ctx.n(b[1])}") for b in batches[1:]]
+    for start, stop, row, color, label in bars:
+        ax.barh(row, stop - start - 2, left=start + 1, height=0.5, color=color)
+        if label:
+            ax.text((start + stop) / 2, row, label, color="white", ha="center", va="center", fontsize=MIN_PT)
+    ax.axvline(0, color=INK, linewidth=1.0)
+    ax.text(8, 1, ctx.t("batch 1 bị hủy dở dang", "batch 1 aborted"), va="center", fontsize=MIN_PT)
+    ax.text(8, 0.34, ctx.t(f"khởi động lại {resumed[2]:.0f} s", f"restart {resumed[2]:.0f} s"), va="bottom", fontsize=MIN_PT)
+    ax.set_yticks([1, 0], ["driver 1", "driver 2"])
+    ax.set_ylim(-0.45, 1.5)
+    ax.set_xlim(-400, 660)
+    lines(ax, "")
+    ax.grid(False)
+    ax.set_xticks([-300, 0, 300, 600], [])
+
+    panel(fig, 2.05, ctx.t("(c) CPU trong cùng khoảng thời gian (core)", "(c) CPU over the same period (cores)"))
+    ax = axes(fig, 0.82, 0.93, left=0.14)
+    for key, color, label in (("hdfs-namenode", ORANGE, "HDFS NameNode"),
+                              ("spark kpi_minute (driver + executors)", DONE, "Spark (driver + executor)")):
+        ax.plot(times, cpu[key], color=color, linewidth=1.8, label=label)
+    ax.axvline(0, color=INK, linewidth=1.0)
+    ax.set_xlim(-400, 660)
+    ax.set_ylim(0, 1.5)
+    ax.set_yticks([0, 0.5, 1.0, 1.5], [ctx.n(v, 1) for v in (0, 0.5, 1.0, 1.5)])
+    lines(ax, ctx.t("Giây kể từ khi xóa driver", "Seconds after the driver was deleted"))
+    ax.set_xticks([-300, 0, 300, 600])
+    ax.legend(loc="lower right", bbox_to_anchor=(1.0, 1.0), ncols=2, frameon=False, borderaxespad=0, handlelength=1.6)
+    return fig
+
+
 FIGURES = {
     "fig01_eda_real_rees46": eda,
     "fig02_bronze_layout_real_rees46": bronze_layout,
     "fig03_silver_promo_fix_real_rees46": silver_promo,
     "fig04_spark_optimization_sample300k": optimization,
     "fig05_ml_and_graphframes_sample": ml_graph,
+    "fig06_chaos_recovery_k3s": chaos_recovery,
 }
 
 

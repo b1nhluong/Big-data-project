@@ -17,7 +17,9 @@ Bản nộp giữ các thành phần thiết kế đầy đủ. A đóng smoke K
 - make helm-repos → make k8s-core → make k8s-compute. HDFS init đợi 3 DataNode; kiểm allocatable, quota CPU/RAM, dung lượng ổ và node placement. Hai job stream dùng 5 pod Spark (2 driver, 3 executor) trước overhead; không chạy đồng thời job batch và các workload khác nếu vượt quota 6 CPU/12 GiB requests. Kafka chỉ dùng mạng nội bộ cụm thử, không phơi dịch vụ hoặc mật khẩu ra ngoài.
 - Sau Kafka Ready, người quản trị cấp Secret **compute/shoppulse-secrets** với KAFKA_USERNAME=spark, KAFKA_PASSWORD lấy từ Strimzi Secret **kafka/spark**, PII_SALT là salt thử riêng; cấp **compute/replayer-kafka** chỉ chứa khóa password từ **kafka/replayer**. Không ghi Secret vào source/artifact/log; không dùng tài khoản admin cho driver. make k8s-secrets chỉ kiểm hai **tên** tồn tại.
 
-## 3. Thu smoke thật có kiểm soát (chưa chạy)
+## 3. Thu smoke thật có kiểm soát
+
+Đã chạy trên cụm 3 máy ngày 18–19/12/2026; kết quả ở mục 3.4 [báo cáo](report/bao-cao.md), log ở [evidence/cluster-3nodes](evidence/cluster-3nodes/README.md).
 
 1. Chọn cùng một đoạn CSV REES46 gốc cho hai lớp: đúng header/thứ tự REES46, event_time UTC tăng dần, không rỗng, tối đa 10.000 dòng, 16 MiB, và phủ không quá 2 giờ. Ghi SHA-256, số dòng, min/max UTC và nguồn/tháng; không chia sẻ raw user ID công khai. Trong lần đầu tránh bơm lỗi hoặc thay timestamp.
 2. make load-history SMOKE_CSV=/đường/dẫn/fixture.csv kiểm và đưa lên /shoppulse/replay/smoke.csv **không ghi đè**. make bronze-smoke gửi CSV → Parquet từ đúng tệp đó. Xong job bronze mới make spark-batch JOB=silver-smoke SCRIPT=batch/silver.py BATCH_PROFILE=smoke (cùng lake riêng); đợi job này hoàn tất trước khi chạy speed layer, để dim_product ổn định. Nếu cần gold KPI ngày độc lập, gửi JOB=gold-kpis-smoke SCRIPT=batch/gold_kpis.py BATCH_PROFILE=smoke và đợi hoàn tất. Không gọi lệnh đối soát với gold ngày thay cho KPI phút.

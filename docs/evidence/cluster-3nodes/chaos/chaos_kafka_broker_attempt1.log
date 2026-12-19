@@ -1,0 +1,61 @@
+== Chuẩn bị 2026-12-19T16:23:59Z: topic và quyền ghi cho chaos
+Warning: Version v1beta2 of the KafkaTopic API is deprecated. Please use the v1 version instead.
+kafkatopic.kafka.strimzi.io/shoppulse.events unchanged
+kafkatopic.kafka.strimzi.io/shoppulse.smoke.events unchanged
+kafkatopic.kafka.strimzi.io/shoppulse.chaos.events created
+kafkatopic.kafka.strimzi.io/shoppulse.alerts unchanged
+kafkatopic.kafka.strimzi.io/shoppulse.products unchanged
+Warning: Version v1beta2 of the KafkaUser API is deprecated. Please use the v1 version instead.
+kafkauser.kafka.strimzi.io/admin unchanged
+kafkauser.kafka.strimzi.io/replayer configured
+kafkauser.kafka.strimzi.io/spark unchanged
+kafkauser.kafka.strimzi.io/alert-consumer unchanged
+kafkatopic.kafka.strimzi.io/shoppulse.chaos.events condition met
+kafkauser.kafka.strimzi.io/replayer condition met
+== [TRƯỚC SỰ CỐ] tổng offset = 0
+	Topic: shoppulse.chaos.events	Partition: 0	Leader: 1	Replicas: 1,2,0	Isr: 1,2,0	Elr: 	LastKnownElr: 
+	Topic: shoppulse.chaos.events	Partition: 1	Leader: 2	Replicas: 2,0,1	Isr: 2,0,1	Elr: 	LastKnownElr: 
+	Topic: shoppulse.chaos.events	Partition: 2	Leader: 0	Replicas: 0,1,2	Isr: 0,1,2	Elr: 	LastKnownElr: 
+	Topic: shoppulse.chaos.events	Partition: 3	Leader: 0	Replicas: 0,2,1	Isr: 0,2,1	Elr: 	LastKnownElr: 
+	Topic: shoppulse.chaos.events	Partition: 4	Leader: 2	Replicas: 2,1,0	Isr: 2,1,0	Elr: 	LastKnownElr: 
+	Topic: shoppulse.chaos.events	Partition: 5	Leader: 1	Replicas: 1,0,2	Isr: 1,0,2	Elr: 	LastKnownElr: 
+job.batch/replayer-chaos created
+== Replayer bắt đầu gửi; đợi 25 s rồi tắt broker
+Đã ghi 1014 bản ghi trước sự cố
+== [SỰ CỐ] kill -9 Kafka trên shoppulse-dual-role-1 lúc 2026-12-19T16:25:24Z
+PID 648
++3 s | shoppulse-dual-role-1 ready=False restarts=7 | leader ở broker 1 / partition thiếu ISR = 2/0 | replayer ok/lỗi = /
++10 s | shoppulse-dual-role-1 ready=False restarts=7 | leader ở broker 1 / partition thiếu ISR = 2/0 | replayer ok/lỗi = /
++19 s | shoppulse-dual-role-1 ready=False restarts=7 | leader ở broker 1 / partition thiếu ISR = 0/6 | replayer ok/lỗi = /
++31 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 0/0 | replayer ok/lỗi = /
++41 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 0/0 | replayer ok/lỗi = /
++49 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 0/0 | replayer ok/lỗi = /
++56 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 2/6 | replayer ok/lỗi = /
++64 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 2/6 | replayer ok/lỗi = /
++71 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 2/6 | replayer ok/lỗi = /
++78 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 2/6 | replayer ok/lỗi = /
++85 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 2/6 | replayer ok/lỗi = /
++93 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 2/6 | replayer ok/lỗi = /
++101 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 2/6 | replayer ok/lỗi = /
++108 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 2/6 | replayer ok/lỗi = /
++116 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 2/6 | replayer ok/lỗi = /
++123 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 2/6 | replayer ok/lỗi = /
++130 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 2/6 | replayer ok/lỗi = /1
++137 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 2/6 | replayer ok/lỗi = /1
++145 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 3/6 | replayer ok/lỗi = /1
++178 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 3/1 | replayer ok/lỗi = /1
++185 s | shoppulse-dual-role-1 ready=True restarts=7 | leader ở broker 1 / partition thiếu ISR = 3/0 | replayer ok/lỗi = /1
+== [PHỤC HỒI] broker và ISR đủ 3, replayer đã xong sau 185 s
+	Topic: shoppulse.chaos.events	Partition: 0	Leader: 1	Replicas: 1,2,0	Isr: 0,1,2	Elr: 	LastKnownElr: 
+	Topic: shoppulse.chaos.events	Partition: 1	Leader: 0	Replicas: 2,0,1	Isr: 0,1,2	Elr: 	LastKnownElr: 
+	Topic: shoppulse.chaos.events	Partition: 2	Leader: 0	Replicas: 0,1,2	Isr: 0,1,2	Elr: 	LastKnownElr: 
+	Topic: shoppulse.chaos.events	Partition: 3	Leader: 0	Replicas: 0,2,1	Isr: 0,1,2	Elr: 	LastKnownElr: 
+	Topic: shoppulse.chaos.events	Partition: 4	Leader: 1	Replicas: 2,1,0	Isr: 0,1,2	Elr: 	LastKnownElr: 
+	Topic: shoppulse.chaos.events	Partition: 5	Leader: 1	Replicas: 1,0,2	Isr: 0,1,2	Elr: 	LastKnownElr: 
+%4|1797697497.198|GETPID|replayer-982aaa#producer-1| [thrd:main]: Failed to acquire idempotence PID from broker sasl_plaintext://shoppulse-dual-role-2.shoppulse-kafka-brokers.kafka.svc:9094/2: Broker: Coordinator load in progress: retrying
+%4|1797697497.877|GETPID|replayer-982aaa#producer-1| [thrd:main]: Failed to acquire idempotence PID from broker sasl_plaintext://shoppulse-dual-role-0.shoppulse-kafka-brokers.kafka.svc:9094/0: Broker: Coordinator load in progress: retrying
+%4|1797697524.736|FAIL|replayer-982aaa#producer-1| [thrd:sasl_plaintext://shoppulse-dual-role-1.shoppulse-kafka-brokers.]: sasl_plaintext://shoppulse-dual-role-1.shoppulse-kafka-brokers.kafka.svc:9094/1: Disconnected: connection closed by peer: POLLHUP (after 27482ms in state UP)
+%3|1797697525.240|FAIL|replayer-982aaa#producer-1| [thrd:sasl_plaintext://shoppulse-dual-role-1.shoppulse-kafka-brokers.]: sasl_plaintext://shoppulse-dual-role-1.shoppulse-kafka-brokers.kafka.svc:9094/1: Connect to ipv4#10.42.1.37:9094 failed: Connection refused (after 503ms in state CONNECT)
+%3|1797697525.672|FAIL|replayer-982aaa#producer-1| [thrd:sasl_plaintext://shoppulse-dual-role-1.shoppulse-kafka-brokers.]: sasl_plaintext://shoppulse-dual-role-1.shoppulse-kafka-brokers.kafka.svc:9094/1: Connect to ipv4#10.42.1.37:9094 failed: Connection refused (after 150ms in state CONNECT, 1 identical error(s) suppressed)
+== KẾT QUẢ: gửi 5000, Kafka nhận 2708 (chênh -2292), thấy ISR giảm: có
+CHAOS_KAFKA: CHƯA ĐẠT, xem log

@@ -34,8 +34,8 @@
 | Tổng dòng Bronze vào Silver / Dòng hợp lệ ra | 300.900 → 299.620 | _(đo trên cụm)_ |
 | Bản trùng đã khử (gồm chồng lấn Batch ∪ Stream) / Cách ly DQ (`zero_price_purchase`) | 1.262 trùng (608 từ chaos 1%) · 18 lỗi giá 0 | _(đo trên cụm)_ |
 | Tỉ lệ sự kiện khớp khuyến mãi từ PostgreSQL | 6,56% | _(đo trên cụm)_ |
-| Lệch lượt xem & đơn mua Speed vs Batch sau khử trùng | 0 (khớp 100,0%, sai số doanh thu 0,0%) | _(đo trên cụm)_ |
-| Thông lượng Replayer (ghi file local) | ~46.800 sự kiện/giây | _(đo với Kafka 3 broker)_ |
+| Lệch lượt xem & đơn mua Speed vs Batch sau khử trùng | 0 (khớp 100,0%, sai số doanh thu 0,0%) | 0 (305/305 khóa phút, fixture 5.000 sự kiện) |
+| Thông lượng Replayer (ghi file local) | ~46.800 sự kiện/giây | 153 sự kiện/giây ở `--speed 60` (nhịp phát đặt trước, không phải mức tối đa) |
 
 #### Key Takeaways
 - Định danh sự kiện (`event_id`) phải được thiết kế **tất định ngay từ đầu** trước khi tách thành hai đường Batch và Stream.

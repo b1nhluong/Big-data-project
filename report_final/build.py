@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -17,6 +18,52 @@ CONFIG = [
     ("vi", "vietnamese", "Hình", "bao-cao.md", "BaoCao_ShopPulse_IT4931_VI.pdf"),
     ("en", "english", "Figure", "report-en.md", "Report_ShopPulse_IT4043E_EN.pdf"),
 ]
+
+
+_LONGTABLE_RE = re.compile(
+    r"\\begin\{longtable\}\[\]\{@\{\}(.*?)@\{\}\}(.*?)\\end\{longtable\}",
+    re.DOTALL,
+)
+_COLSPEC_RE = re.compile(r">\{[^}]*\}p\{.*?\}(?=\s*(?:>\{|$))", re.DOTALL)
+
+
+def _format_grid_tables(tex: str) -> str:
+    """Convert Pandoc booktabs longtables into full-bordered grid tables."""
+    def _convert(match: re.Match[str]) -> str:
+        raw_spec, inner = match.group(1), match.group(2)
+        cols = [c.strip() for c in _COLSPEC_RE.findall(raw_spec)]
+        if not cols:
+            return match.group(0)
+        n = len(cols)
+        # Account for outer \tabcolsep (2 more than Pandoc's @{} spec) and (n+1) vertical rules.
+        fixed_cols = []
+        for c in cols:
+            c = re.sub(
+                r"\\linewidth\s*-\s*(\d+)\\tabcolsep",
+                lambda m: rf"\linewidth - {int(m.group(1)) + 2}\tabcolsep - {n + 1}\arrayrulewidth",
+                c,
+            )
+            fixed_cols.append(c)
+        new_spec = "|\n  " + "|\n  ".join(fixed_cols) + "|"
+
+        if r"\endlastfoot" not in inner:
+            return rf"\begin{{longtable}}[]{{{new_spec}}}{inner}\end{{longtable}}"
+
+        head_part, body_part = inner.split(r"\endlastfoot", 1)
+        head_part = head_part.replace(r"\toprule\noalign{}", "\\hline\\rowcolor[HTML]{EEF2F7}")
+        head_part = head_part.replace(r"\midrule\noalign{}", r"\hline")
+        head_part = head_part.replace(r"\bottomrule\noalign{}", "")
+        head_part = head_part.replace(
+            r"\begin{minipage}[b]{\linewidth}\raggedright",
+            r"\begin{minipage}[b]{\linewidth}\raggedright\bfseries",
+        )
+        # Close intermediate broken pages cleanly with \hline; final row already closes the last page.
+        head_part = head_part.replace(r"\endhead", "\\endhead\n\\hline\n\\endfoot")
+
+        body_part = re.sub(r"\\\\\s*(?=\n)", r"\\\\ \\hline", body_part)
+        return rf"\begin{{longtable}}[]{{{new_spec}}}{head_part}\endlastfoot{body_part}\end{{longtable}}"
+
+    return _LONGTABLE_RE.sub(_convert, tex)
 
 
 def build() -> None:
@@ -40,6 +87,7 @@ def build() -> None:
             tex = tex.replace(r"\href{../lessons/", r"\href{../docs/lessons/")
             tex = tex.replace(r"\href{../eda.md}", r"\href{../docs/eda.md}")
             tex = tex.replace(r"\href{../evidence/", r"\href{../docs/evidence/")
+            tex = _format_grid_tables(tex)
             (work / "content.tex").write_text(tex, encoding="utf-8")
             wrapper = (
                 r"\documentclass[" + language + r",12pt,a4paper]{article}" + "\n"

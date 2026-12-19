@@ -4,119 +4,523 @@
   "tags": [
     "shoppulse"
   ],
-  "timezone": "browser",
-  "refresh": "30s",
+  "timezone": "utc",
+  "refresh": "",
   "schemaVersion": 39,
   "time": {
-    "from": "now-1h",
-    "to": "now"
+    "from": "2019-11-01T00:00:00.000Z",
+    "to": "2019-11-01T00:32:00.000Z"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "day",
+        "label": "Ngày (UTC)",
+        "type": "textbox",
+        "query": "2019-11-01",
+        "current": {
+          "text": "2019-11-01",
+          "value": "2019-11-01"
+        },
+        "options": [
+          {
+            "text": "2019-11-01",
+            "value": "2019-11-01",
+            "selected": true
+          }
+        ]
+      }
+    ]
   },
   "panels": [
     {
       "id": 1,
-      "type": "timeseries",
-      "title": "Doanh thu/phút — điện tử (hôm nay)",
+      "type": "stat",
+      "title": "Tổng lượt xem",
       "datasource": {
         "type": "hadesarchitect-cassandra-datasource",
-        "uid": "Cassandra"
+        "uid": "PE3297E400DFF12FE"
       },
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 12,
-        "h": 9
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
             "type": "hadesarchitect-cassandra-datasource",
-            "uid": "Cassandra"
+            "uid": "PE3297E400DFF12FE"
           },
           "queryType": "query",
           "rawQuery": true,
-          "target": "SELECT cat_l1, revenue, window_start FROM shoppulse.kpi_minute WHERE day = todate(now()) AND cat_l1 = 'electronics'"
+          "target": "SELECT cat_l1, sum(views) AS total FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 IN ('accessories', 'apparel', 'appliances', 'auto', 'computers', 'construction', 'country_yard', 'electronics', 'furniture', 'kids', 'medicine', 'sport', 'stationery', 'unknown')",
+          "alias": ""
         }
-      ]
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^total$/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
     },
     {
       "id": 2,
-      "type": "timeseries",
-      "title": "Lượt xem/phút — điện tử",
+      "type": "stat",
+      "title": "Tổng lượt thêm giỏ",
       "datasource": {
         "type": "hadesarchitect-cassandra-datasource",
-        "uid": "Cassandra"
+        "uid": "PE3297E400DFF12FE"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "PE3297E400DFF12FE"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT cat_l1, sum(carts) AS total FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 IN ('accessories', 'apparel', 'appliances', 'auto', 'computers', 'construction', 'country_yard', 'electronics', 'furniture', 'kids', 'medicine', 'sport', 'stationery', 'unknown')",
+          "alias": ""
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^total$/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Tổng lượt mua",
+      "datasource": {
+        "type": "hadesarchitect-cassandra-datasource",
+        "uid": "PE3297E400DFF12FE"
       },
       "gridPos": {
         "x": 12,
         "y": 0,
-        "w": 12,
-        "h": 9
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
             "type": "hadesarchitect-cassandra-datasource",
-            "uid": "Cassandra"
+            "uid": "PE3297E400DFF12FE"
           },
           "queryType": "query",
           "rawQuery": true,
-          "target": "SELECT cat_l1, views, window_start FROM shoppulse.kpi_minute WHERE day = todate(now()) AND cat_l1 = 'electronics'"
+          "target": "SELECT cat_l1, sum(purchases) AS total FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 IN ('accessories', 'apparel', 'appliances', 'auto', 'computers', 'construction', 'country_yard', 'electronics', 'furniture', 'kids', 'medicine', 'sport', 'stationery', 'unknown')",
+          "alias": ""
         }
-      ]
-    },
-    {
-      "id": 3,
-      "type": "table",
-      "title": "Cảnh báo bỏ giỏ mới nhất",
-      "datasource": {
-        "type": "hadesarchitect-cassandra-datasource",
-        "uid": "Cassandra"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 9,
-        "w": 12,
-        "h": 9
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "hadesarchitect-cassandra-datasource",
-            "uid": "Cassandra"
-          },
-          "queryType": "query",
-          "rawQuery": true,
-          "target": "SELECT event_ts, session_id, detail FROM shoppulse.alerts_by_day WHERE day = todate(now()) AND alert_type = 'alert_cart_abandoned' LIMIT 50"
-        }
-      ]
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^total$/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
     },
     {
       "id": 4,
-      "type": "table",
-      "title": "Nghi vấn bot",
+      "type": "stat",
+      "title": "Tổng doanh thu",
       "datasource": {
         "type": "hadesarchitect-cassandra-datasource",
-        "uid": "Cassandra"
+        "uid": "PE3297E400DFF12FE"
       },
       "gridPos": {
-        "x": 12,
-        "y": 9,
-        "w": 12,
-        "h": 9
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "prefix:$",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
             "type": "hadesarchitect-cassandra-datasource",
-            "uid": "Cassandra"
+            "uid": "PE3297E400DFF12FE"
           },
           "queryType": "query",
           "rawQuery": true,
-          "target": "SELECT event_ts, session_id, detail FROM shoppulse.alerts_by_day WHERE day = todate(now()) AND alert_type = 'alert_bot' LIMIT 50"
+          "target": "SELECT cat_l1, sum(revenue) AS total FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 IN ('accessories', 'apparel', 'appliances', 'auto', 'computers', 'construction', 'country_yard', 'electronics', 'furniture', 'kids', 'medicine', 'sport', 'stationery', 'unknown')",
+          "alias": ""
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^total$/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Lượt xem/phút theo nhóm hàng",
+      "datasource": {
+        "type": "hadesarchitect-cassandra-datasource",
+        "uid": "PE3297E400DFF12FE"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "PE3297E400DFF12FE"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT cat_l1, CAST(views AS double) AS views, window_start FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 = 'electronics' ORDER BY window_start ASC",
+          "alias": "{{cat_l1}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "PE3297E400DFF12FE"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT cat_l1, CAST(views AS double) AS views, window_start FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 = 'appliances' ORDER BY window_start ASC",
+          "alias": "{{cat_l1}}"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "PE3297E400DFF12FE"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT cat_l1, CAST(views AS double) AS views, window_start FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 = 'furniture' ORDER BY window_start ASC",
+          "alias": "{{cat_l1}}"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "PE3297E400DFF12FE"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT cat_l1, CAST(views AS double) AS views, window_start FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 = 'computers' ORDER BY window_start ASC",
+          "alias": "{{cat_l1}}"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "PE3297E400DFF12FE"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT cat_l1, CAST(views AS double) AS views, window_start FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 = 'apparel' ORDER BY window_start ASC",
+          "alias": "{{cat_l1}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Doanh thu/phút theo nhóm hàng",
+      "datasource": {
+        "type": "hadesarchitect-cassandra-datasource",
+        "uid": "PE3297E400DFF12FE"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "PE3297E400DFF12FE"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT cat_l1, CAST(revenue AS double) AS revenue, window_start FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 = 'electronics' ORDER BY window_start ASC",
+          "alias": "{{cat_l1}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "PE3297E400DFF12FE"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT cat_l1, CAST(revenue AS double) AS revenue, window_start FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 = 'computers' ORDER BY window_start ASC",
+          "alias": "{{cat_l1}}"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "PE3297E400DFF12FE"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT cat_l1, CAST(revenue AS double) AS revenue, window_start FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 = 'furniture' ORDER BY window_start ASC",
+          "alias": "{{cat_l1}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Thêm giỏ và mua/phút — điện tử (cột chồng)",
+      "datasource": {
+        "type": "hadesarchitect-cassandra-datasource",
+        "uid": "PE3297E400DFF12FE"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "PE3297E400DFF12FE"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT cat_l1, CAST(carts AS double) AS carts, window_start FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 = 'electronics' ORDER BY window_start ASC",
+          "alias": "thêm giỏ"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "PE3297E400DFF12FE"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT cat_l1, CAST(purchases AS double) AS purchases, window_start FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 = 'electronics' ORDER BY window_start ASC",
+          "alias": "mua"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Tổng hợp theo nhóm hàng",
+      "datasource": {
+        "type": "hadesarchitect-cassandra-datasource",
+        "uid": "PE3297E400DFF12FE"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "custom": {
+            "minWidth": 80
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Doanh thu"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "prefix:$"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "hadesarchitect-cassandra-datasource",
+            "uid": "PE3297E400DFF12FE"
+          },
+          "queryType": "query",
+          "rawQuery": true,
+          "target": "SELECT cat_l1, sum(views) AS views, sum(carts) AS carts, sum(purchases) AS purchases, sum(revenue) AS revenue FROM shoppulse.kpi_minute WHERE day = '${day}' AND cat_l1 IN ('accessories', 'apparel', 'appliances', 'auto', 'computers', 'construction', 'country_yard', 'electronics', 'furniture', 'kids', 'medicine', 'sport', 'stationery', 'unknown') GROUP BY day, cat_l1",
+          "alias": ""
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "cat_l1": "Nhóm hàng",
+              "views": "Lượt xem",
+              "carts": "Thêm giỏ",
+              "purchases": "Lượt mua",
+              "revenue": "Doanh thu"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Lượt xem",
+                "desc": true
+              }
+            ]
+          }
         }
       ]
     }

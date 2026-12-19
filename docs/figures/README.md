@@ -11,8 +11,9 @@ Each chart has a vector PDF and a 300 DPI PNG in Vietnamese (`_vi`) and English 
 | `fig03_silver_promo_fix_real_rees46` | Sự kiện REES46 thật trong hai ngày / real events from two dates, joined against a synthetic promotion dimension. Chỉ kiểm tính đúng của join / join correctness, not promotion effectiveness. Source: [Silver validation](../../benchmarks/results/silver_promo_validation_local.json). |
 | `fig04_spark_optimization_sample300k` | 299,620 dòng tổng hợp / synthetic rows. Tối ưu lấy trung vị 3 lượt / optimization medians of three; mỗi định dạng đo 1 lượt / one run per storage format. Cache warm; Avro unavailable in this run. Sources: [optimization](../../benchmarks/results/optimization.json), [format benchmark](../../benchmarks/results/format_benchmark.json). |
 | `fig05_ml_and_graphframes_sample` | MLlib: mẫu tổng hợp lịch sử ~300k / historical synthetic sample of ~300k events. Nhánh ALS chỉ giữ item người dùng chưa thấy trong train / novel ALS filters previously seen items per user. GraphFrames 0.12.2: lượt smoke local riêng trên mẫu tổng hợp 15k / separate local synthetic 15k-event smoke, actual GraphFrames engine with no native fallback. Sources: [propensity](../../benchmarks/results/ml_propensity.json), [ALS](../../benchmarks/results/ml_als.json), [GraphFrames](../../benchmarks/results/ml_product_graph_graphframes_local.json). |
+| `fig06_chaos_recovery_k3s` | Cụm k3s 3 máy / three-machine k3s, 5,000 events, 19 Dec 2026, one passing run per test. Sources: [chaos logs](../evidence/cluster-3nodes/chaos/) and `prometheus_chaos_window.json`. |
 
-Không hình nào là kết quả đo cụm k3s. / None of these figures is a k3s measurement.
+Chỉ `fig06` là số đo trên cụm k3s. / Only `fig06` is a k3s measurement.
 
 ## Tái tạo / Reproduce
 

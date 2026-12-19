@@ -1,0 +1,63 @@
+== Kiểm tra trước 2026-12-19T16:51:07Z
+k3s-mac boot=de2389f2-057d-4f4c-9751-de8c39dbb7fa ready=True
+k3s-win1 boot=b82fa133-6b6c-47f6-9afe-9fe492800448 ready=True
+k3s-win2 boot=7f48c044-e4b7-4011-9df0-e2a5f3c79d2a ready=True
+shoppulse-dual-role-0 restarts=9
+shoppulse-dual-role-1 restarts=8
+shoppulse-dual-role-2 restarts=2
+Topic shoppulse.chaos.events có 5000 bản ghi
+WARNING: log4j.properties is not found. HADOOP_CONF_DIR may be incomplete.
+== Chép silver của Case 1 sang lake-chaos-1219-165107 (có thể mất vài phút)
+WARNING: log4j.properties is not found. HADOOP_CONF_DIR may be incomplete.
+WARNING: log4j.properties is not found. HADOOP_CONF_DIR may be incomplete.
+sparkapplication.sparkoperator.k8s.io/chaos-kpi-minute created
+Driver thứ nhất chạy sau 10 s (uid 01d2c6bd-71ad-41c4-aa6e-842bda2fd6b8)
+== Đợi micro-batch 0 commit và micro-batch kế tiếp đang chạy dở
++14 s | offsets=-1 commits=-1
++144 s | offsets=0 commits=-1
++485 s | offsets=1 commits=0
+== [SỰ CỐ] kill driver lúc 2026-12-19T17:00:03Z, khi offsets/1 đã ghi và commits/1 chưa có
+pod "chaos-kpi-minute-driver" force deleted from compute namespace
+Checkpoint ngay sau khi kill: offsets=1 commits=0
++20 s | SparkApplication: RUNNING
+== [PHỤC HỒI] driver mới (uid 35277ea9-4689-4f93-8a1d-4302d5a87fb9) chạy sau 20 s
++45 s | offsets=1 commits=0
++463 s | offsets=1 commits=1
+Micro-batch 1 dở dang đã commit sau 463 s
++490 s | offsets=2 commits=1
++629 s | offsets=2 commits=2
+Đã commit đủ 5000 offset sau 639 s kể từ sự cố
+sparkapplication.sparkoperator.k8s.io "chaos-kpi-minute" deleted from compute namespace
+== Đối soát từng phút với batch
+sparkapplication.sparkoperator.k8s.io/reconcile-chaos created
+{
+  "generated_at": "2026-12-19T17:21:10.427184+00:00",
+  "profile": "k8s",
+  "b_views": 4894,
+  "s_views": 4894,
+  "b_carts": 52,
+  "s_carts": 52,
+  "b_purchases": 54,
+  "s_purchases": 54,
+  "b_revenue": 21613.68,
+  "s_revenue": 21613.68,
+  "abs_diff_views_sum": 0,
+  "abs_diff_carts_sum": 0,
+  "abs_diff_purchases_sum": 0,
+  "abs_diff_revenue_sum": 0.0,
+  "total_keys": 305,
+  "exact_match_keys": 305,
+  "mismatched_keys": 0,
+  "missing_in_speed_keys": 0,
+  "extra_in_speed_keys": 0,
+  "key_exact_match_pct": 100.0,
+  "all_keys_matched": true,
+  "drop_last_window": false,
+  "range_start": "2019-11-01 00:00:00",
+  "range_end": "2019-11-01 00:31:00",
+  "views_match_pct": 100.0,
+  "purchases_match_pct": 100.0,
+  "revenue_rel_error_pct": 0.0
+}
+== KẾT QUẢ: khớp 305/305 khóa (cần 305); kill giữa micro-batch: có; driver mới sau 20 s; micro-batch dở dang commit sau 463 s
+CHAOS_DRIVER: ĐẠT
