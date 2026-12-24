@@ -15,7 +15,7 @@ spec:
   sparkVersion: "3.5.7"
   restartPolicy: {type: Never}
   sparkConf:
-    "spark.sql.shuffle.partitions": "4"
+    "spark.sql.shuffle.partitions": "64"
     "spark.hadoop.fs.defaultFS": "hdfs://hdfs-namenode.storage.svc.cluster.local:8020"
   driver:
     cores: 1
