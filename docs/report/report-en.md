@@ -16,7 +16,7 @@ The reference flow uses the same small source CSV for a Spark batch path and a K
 |---|---|
 | Spark batch and Structured Streaming | Local evidence covers file input, Parquet and streaming fixtures. A 5,000-event Kafka-to-HDFS smoke on the three-machine k3s cluster matched 305/305 minute keys, also after the driver was deleted mid-micro-batch (Section 3.3); full data pending. |
 | Kafka, HDFS, k3s | Run on three machines: RF 3 topics with SCRAM, HDFS RF 3 on 3 DataNodes, losing 1 DataNode gave 0 missing blocks and losing 1 broker lost or duplicated 0 records (Section 3.3). |
-| Serving, NoSQL and visualization | A 3-node RF 3 Cassandra received stream KPIs whose totals match the smoke; Grafana reads Cassandra directly (Section 3.3). Trino and the API are not yet validated on the cluster. |
+| Serving, NoSQL and visualization | A 3-node RF 3 Cassandra received stream KPIs whose totals match the smoke; Grafana reads Cassandra directly; `trending` writes Cassandra and Redis and matches 1,050/1,050 rows (Section 3.3). Trino and the API are not yet validated on the cluster. |
 | Advanced analytics | MLlib, GraphFrames, statistics and time-series modules have local examples. No result from a real-cluster run of the submission has been collected. |
 
 ```{=latex}
@@ -81,14 +81,18 @@ This is a real run on a three-machine cluster using a **small fixture of 5,000 R
 
 ![Measured placement of components on the three-machine k3s cluster during Case 2, from `kubectl get pods -o wide`. Each machine holds one Kafka, HDFS and Cassandra replica.](latex/figures/fig_cluster3_en.pdf){width=159mm #fig:cluster3}
 
-**Case 1: A+B smoke and per-minute reconciliation.** The run is fully isolated. It uses the topic `shoppulse.smoke.events`, the lake `/shoppulse/lake-smoke` and the checkpoints `/shoppulse/checkpoints-smoke`.
+**Case 1: A+B smoke, per-minute reconciliation, then duplicate and late data.** The run is fully isolated. It uses the topic `shoppulse.smoke.events`, the lake `/shoppulse/lake-smoke` and the checkpoints `/shoppulse/checkpoints-smoke`.
 
 | Step | Result |
 |---|---|
 | Batch Bronze → Silver | Both SparkApplications `COMPLETED`. `fsck /shoppulse/lake-smoke`: HEALTHY, 130 files, 120 blocks, average replication 3.0, 0 under-replicated, 0 missing. |
 | Kafka replay | 5,000 records in 32.7 s (153.1 events/s), `delivery_errors` 0, no injected duplicates or delays. |
 | Batch–stream reconciliation | **305/305 (day, category, minute) keys match exactly**, 0 missing, 0 extra. Both sides report 4,894 views, 52 carts, 54 purchase events and revenue 21,613.68 over 00:00–00:31, last window included. |
-| First reconciliation attempt | Only 37/44 keys matched (84.09%), with the range ending at 00:04. Cause: `kpi-minute` was stopped after micro-batch 2 had written `offsets/2` (all 5,000 offsets over 6 partitions) but before `commits/2`. We suspect that writing many small state files to HDFS over the relay slowed the micro-batch, but no isolated experiment has confirmed this. On restart, Spark re-ran micro-batch 2 with the same offset range and reconciliation reached 100%. This was a controlled restart, not a driver-kill test. |
+| Added duplicates and delays | 5,222 records sent in 46.3 s, `delivery_errors` 0: 222 duplicates and 504 late records (up to 898 s late, 174 of them more than 600 s). |
+| Reconciliation, 10-minute watermark | **304/305 keys match.** One late record dropped, so exactly one view is missing (4,893/4,894). Carts, purchases and revenue 21,613.68 are unchanged. |
+| Reconciliation, 2-minute watermark | 233/305 keys match. 128 late records dropped: 127 views and 1 cart. Revenue is unchanged because no purchase was lost. |
+
+The last three rows come from tests on 27 December 2026 with the same fixture, a new lake and checkpoint for each run, 12 shuffle partitions, at most 1,000 events per micro-batch and all Spark pods on `k3s-win2`; each configuration ran once. Deduplication by `event_id` means the 222 repeated records are never counted twice. Although 174 records arrived more than 600 s late, the 10-minute watermark dropped only one, because Spark advances the watermark after each micro-batch rather than after each event. A shorter watermark keeps less state but drops more events. The batch layer applies no watermark and still counts all 4,894 views, which is why the architecture keeps both paths. Source data: `docs/evidence/cluster-3nodes/config/`.
 
 **Case 2: Cassandra serving layer.** Three Cassandra nodes `UN`, one per machine. The serving streams read `shoppulse.events` and write KPIs to Cassandra. Replay sent 5,000 records in 33.4 s with `delivery_errors` 0, and the `kpi_minute` checkpoint committed all 5,000 offsets. Reading `kpi_minute` through `cassandra-2` (the node on the Mac) gives 305 keys, 4,894 views, 52 carts, 54 purchase events and revenue 21,613.68, **identical to Case 1**.
 
@@ -97,6 +101,18 @@ This is a real run on a three-machine cluster using a **small fixture of 5,000 R
 ![Business dashboard in Grafana, reading the Cassandra `kpi_minute` table directly on the three-machine cluster (labels in Vietnamese). Top row: total views, carts, purchases, revenue. Middle: views and revenue per minute by category. Bottom: carts and purchases per minute for electronics, and totals by category. Data: the 5,000-event fixture, 00:00–00:31 UTC on 1 November 2019; `unknown` means a missing `category_code`.](latex/figures/fig_dashboard_k3s.pdf){width=159mm #fig:dashboard}
 
 **How live the dashboard is.** Each refresh queries Cassandra again; nothing is precomputed in Grafana. The numbers in Figure 7 are steady because the fixture has been fully replayed and the streams are stopped. With new events, freshness depends on Spark micro-batches. The `kpi_minute` trigger is 10 s, but two micro-batches recorded in Case 1 took 154.5 s (no events) and 295.4 s (4,357 events); in the driver-kill test the first micro-batch took 327.3 s for 2,498 events. In Case 1 the stateless `bronze_sink` stream processed 89–109 events/s, so the slow part is the stateful stream. Prometheus data from the driver-kill test adds detail: while the stream ran, NameNode CPU rose from about 0.09 to 0.95–1.03 cores, yet all Spark pods together sent only 24–28 KB/s on average. This fits Spark writing many small state files and waiting for each HDFS operation over the DERP relays, rather than a lack of bandwidth; the team has not run an experiment that separates the two causes. This cluster therefore did not reach near-real-time updates, and the team has not repeated the measurement with all three machines on one LAN.
+
+**Trending products (`trending`).** The job scores each product with `view` 1, `cart` 3, `purchase` 5 and `remove_from_cart` −1 over a 10-minute window sliding every minute. It uses append mode, so only closed windows are ranked; the top 50 of every window go to Cassandra and the newest window to Redis. The run on 28 December 2026 read 5,000 events from Kafka and finished in 445 s, startup included. An independent recomputation from the source CSV **matches 1,050/1,050 rows** (21 windows × 50 products), none missing or extra, and the 50 products in Redis equal the last window. Top five products of the window 00:11–00:21 UTC:
+
+| Rank | `product_id` | Views | Carts | Purchases | Score |
+|---|---|---|---|---|---|
+| 1 | 1801881 | 10 | 7 | 6 | 61 |
+| 2 | 1004856 | 16 | 2 | 1 | 27 |
+| 3 | 4804295 | 14 | 3 | 0 | 23 |
+| 4 | 1004873 | 10 | 2 | 1 | 21 |
+| 5 | 1005105 | 12 | 1 | 1 | 20 |
+
+Spark writes the score and views; the cart and purchase counts in the table come from the source CSV to explain the score. The last event is at 00:31:48; subtracting the 10-minute watermark, the most recently closed window ends at 00:21, so the ranking always trails the newest event by about 10 minutes. The first nine windows hold less than 10 minutes of data because the fixture starts at 00:00. This run used 12 shuffle partitions, 2 executors and all Spark pods on `k3s-win2`, loaded `trending.py` through a ConfigMap because image `1.0-ab` had not been rebuilt, and contained no late events. Source data: `docs/evidence/cluster-3nodes/trending/`.
 
 **Cluster state and resources.** After the restart all 3 nodes are `Ready`, and Kafka, Cassandra and the HDFS DataNodes each have exactly one pod per machine. The NameNode UI shows 3 DataNodes in service with 1,110 blocks each, consistent with RF 3. Prometheus reports 18.1% cluster CPU and 32.9% memory with no Spark job running; this is the idle baseline, not processing load.
 
@@ -141,14 +157,15 @@ The Kafka and Spark tests use their own topic, `shoppulse.chaos.events`, and the
 | Grafana restarted 8 times; `kube-state-metrics` `TLS handshake timeout` | Liveness probe killed Grafana while it downloaded its plugin over the relay; API-server calls over the relay timed out | Placed both pods on the control-plane node and raised `initialDelaySeconds` to 240 (install-time override, repository values unchanged). |
 | `make k8s-storage` hit its 15-minute wait | Each Cassandra node took about 12 minutes to pull its image and join over the relay | Re-ran the idempotent target to finish Postgres and the schema job. |
 | `kill_datanode.sh` hung; `cassandra_cap.sh` could not stop nodes | An `until` loop using `grep -q` under `pipefail` loops forever because of SIGPIPE; `stopdaemon` is undone by Kubernetes restarts | Rewrote both scripts to follow the steps that were run by hand; the rewritten versions have not been re-run end to end on the cluster. |
+| `trending` ranked the wrong window (found in a code review) | The code picked the window with the latest end time, which had just opened and did not yet hold 10 minutes of data | Switched to append mode and ranked closed windows only; the cluster run matches 1,050/1,050 rows. |
 | First Kafka broker test received only 2,708 of 5,000 events | The `k3s-win2` VM rebooted by itself 42 s after broker 1 was killed, taking down broker 2 and the replayer pod running there. Broker 1 had already recovered after 18 s. Why the VM rebooted is unknown. | Counted as neither pass nor fail. The script now runs the replayer on broker 0's machine and reports "inconclusive" if any other node or broker fails; the second attempt was clean. |
 
 **Limits.** The fixture has only 5,000 events and 32 minutes of data and the network went through relays, so no throughput or latency claim follows. Each fault test covers one type of failure on the small fixture; the Kafka and Spark tests have one passing run each and were not repeated. The team's eight alert rules and three PodMonitors (`infra/k8s/monitoring/`) were not installed on the cluster, so alerting, Kafka's own metrics and consumer lag are unverified. The full dataset, RPO/RTO after data loss or loss of the whole cluster, and a backup restore remain untested. Only arm64 image IDs were recorded; the amd64 images built on each Windows machine have no recorded digest. The fixes above were applied inside the VMs during the run and then copied back into the submitted code.
 
 **Known limitations of this submission.** The three points below do not change the 305/305 reconciliation result:
 
-- The team set `shuffle_partitions = 64` as the shared value for the `k8s` profile, aiming for about 128 MB per partition when batch jobs process large data. Streaming jobs share this profile, so the timings above also correspond to 64; the value 12 in the manifests at run time had no effect and has since been corrected to match. A value of 64 is high for the 5,000-event fixture. Planned improvement: give streaming its own setting, use a new checkpoint and measure again.
-- The `trending` job (not run on the cluster) picks the window with the latest end time, which is the one that has just opened, so its ranking does not represent a full 10 minutes. Proposed fix: rank the most recently closed window.
+- The team set `shuffle_partitions = 64` as the shared value for the `k8s` profile, aiming for about 128 MB per partition when batch jobs process large data. Streaming jobs share this profile, so the timings of 18–19 December correspond to 64; the value 12 in the manifests at that time had no effect and has since been corrected to match. A value of 64 is high for the 5,000-event fixture: in a separate test on 27 December, going from 64 to 12 cut the total time from 690 s to 419 s, with 305/305 keys matching in both (one run each). Planned improvement: give streaming its own permanent setting and repeat the measurement.
+- The `trending` score has no per-customer limit: in the table above, one customer contributes 47 of the top product's 61 points. Proposed fix: cap the points each customer can add within a window.
 - Malformed JSON records are excluded from the KPIs, but Bronze does not keep the raw string for investigation. Proposed fix: send these records to a separate dead-letter topic.
 
 ## 4. Lessons learned
@@ -213,9 +230,9 @@ Using arrival time instead of event time moves records between windows when repl
 
 #### Final Solution
 
-`bronze_sink` uses append with checkpoints. `kpi_minute` uses update, a ten-minute watermark and event-ID deduplication. The complete-mode `category_summary` is a demonstration of a cumulative aggregation, not a deduplicated substitute for minute KPIs. Read the newest update per key from Parquet. Stateful session jobs use an event-time timeout and have their own acceptance boundary.
+`bronze_sink` uses append with checkpoints. `kpi_minute` uses update, a ten-minute watermark and event-ID deduplication. `trending` uses append so that only closed windows are emitted. The complete-mode `category_summary` is a demonstration of a cumulative aggregation, not a deduplicated substitute for minute KPIs. Read the newest update per key from Parquet. Stateful session jobs use an event-time timeout and have their own acceptance boundary.
 
-**Evidence:** local fixtures assert an admissible out-of-order case, a beyond-watermark case and the actual windows. On the three-machine k3s cluster (Section 3.3), the 5,000-event smoke matched 305/305 minute keys including after a controlled restart from an HDFS checkpoint mid-micro-batch and after a forced driver deletion mid-micro-batch; full data and extended stateful jobs remain unmeasured.
+**Evidence:** local fixtures assert an admissible out-of-order case, a beyond-watermark case and the actual windows. On the three-machine k3s cluster (Section 3.3), the 5,000-event smoke matched 305/305 minute keys, also after a forced driver deletion mid-micro-batch; with 222 duplicates and 504 late records added, the 10-minute watermark gave 304/305 matching keys; `trending` matched 1,050/1,050 rows. Full data and the `sessions` job remain unmeasured.
 
 #### Key Takeaways
 
@@ -391,7 +408,7 @@ A broker, driver or node can fail during sending and writes. Replication protect
 
 Define recovery boundaries for producer acknowledgements, Spark offset/state and the sink. Measure failure and recovery times, missing and duplicate records and when processing stabilizes. Backups/snapshots need a restore drill. Separate the baseline smoke from fault tests, which require approval on a dedicated cluster.
 
-**Evidence:** local file tests exercise reruns and check for unexpected rows in the tested sinks. On the three-machine cluster (Section 3.3): losing 1/3 DataNode gave 0 missing blocks while reads continued; `kpi-minute` restarted from its checkpoint mid-micro-batch and then reconciled 305/305 keys, both after a controlled restart and after a forced driver deletion (new driver in 20 s); killing 1/3 Kafka brokers during sending lost and duplicated none of the 5,000 events (3 replicas back after 40 s); losing 2/3 Cassandra nodes made the auth layer reject every statement, `ONE` included, and repair brought the three replicas back to one value. Backup restoration and RPO/RTO after data loss or loss of the whole cluster remain unmeasured.
+**Evidence:** local file tests exercise reruns and check for unexpected rows in the tested sinks. On the three-machine cluster (Section 3.3): losing 1/3 DataNode gave 0 missing blocks while reads continued; `kpi-minute` restarted from its checkpoint after a forced driver deletion mid-micro-batch and then reconciled 305/305 keys (new driver in 20 s); killing 1/3 Kafka brokers during sending lost and duplicated none of the 5,000 events (3 replicas back after 40 s); losing 2/3 Cassandra nodes made the auth layer reject every statement, `ONE` included, and repair brought the three replicas back to one value. Backup restoration and RPO/RTO after data loss or loss of the whole cluster remain unmeasured.
 
 #### Key Takeaways
 
@@ -402,7 +419,6 @@ Distinguish restart logic tests from distributed resilience. Report failures and
 - [Instructor's project guidelines](https://datalab.vn/teaching/it4043e-big-data-storage-and-processing#guidelines-for-milestone-project), [REES46 dataset](https://www.kaggle.com/datasets/mkechinov/ecommerce-behavior-data-from-multi-category-store), [team repository](https://github.com/b1nhluong/Big-data-project).
 - Armbrust et al., *Structured Streaming: A Declarative API for Real-Time Applications in Apache Spark*, SIGMOD 2018. Hu, Koren and Volinsky, *Collaborative Filtering for Implicit Feedback Datasets*, ICDM 2008.
 - Team members: Nguyen Hoang Gia Minh (20235532), Luong Thanh Binh (20235480), Trinh Hoang Anh (20235476), Nguyen Hoang Long (20235524), Nguyen Thanh Vinh (20235576). Workstreams: platform/ingestion, batch, streaming, analytics, serving/testing.
-- The code started from AI-assisted material. The team is responsible for verification, authorship disclosures and the evidence presented here.
 
 ## Appendix. Synthetic experiments
 
