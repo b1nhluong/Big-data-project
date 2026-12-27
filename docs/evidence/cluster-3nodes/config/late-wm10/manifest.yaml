@@ -1,0 +1,111 @@
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+metadata:
+  name: cfg-late-wm10
+  namespace: compute
+  labels:
+    app: shoppulse
+    profile: config-test
+    layer: speed
+    job: kpi-minute
+spec:
+  type: Python
+  pythonVersion: '3'
+  mode: cluster
+  image: shoppulse/spark:1.0-ab
+  imagePullPolicy: IfNotPresent
+  mainApplicationFile: local:///opt/shoppulse/streaming/kpi_minute.py
+  arguments:
+  - --source
+  - kafka
+  - --available-now
+  - --max-per-trigger
+  - '1000'
+  sparkVersion: 3.5.7
+  restartPolicy:
+    type: Never
+  sparkConf:
+    spark.sql.shuffle.partitions: '12'
+    spark.ui.prometheus.enabled: 'true'
+    spark.sql.streaming.metricsEnabled: 'true'
+    spark.kubernetes.driver.annotation.prometheus.io/scrape: 'true'
+    spark.hadoop.fs.defaultFS: hdfs://hdfs-namenode.storage.svc.cluster.local:8020
+  driver:
+    cores: 1
+    coreRequest: 500m
+    coreLimit: '1'
+    memory: 1g
+    serviceAccount: spark
+    labels:
+      app: shoppulse
+      job: kpi-minute
+    env:
+    - name: SHOPPULSE_PROFILE
+      value: k8s
+    - name: SHOPPULSE_HIVE_METASTORE_URI
+      value: 'null'
+    - name: SHOPPULSE_SINK_MODE
+      value: local
+    - name: SHOPPULSE_TOPIC_EVENTS
+      value: shoppulse.smoke.events
+    - name: SHOPPULSE_LAKE_ROOT
+      value: hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/config-test/late-wm10-1226-204424/lake
+    - name: SHOPPULSE_CHECKPOINT_ROOT
+      value: hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/config-test/late-wm10-1226-204424/checkpoints
+    - name: PYTHONPATH
+      value: /opt/shoppulse
+    - name: HADOOP_USER_NAME
+      value: spark
+    - name: SHOPPULSE_SHUFFLE_PARTITIONS
+      value: '12'
+    - name: SHOPPULSE_KPI_WINDOW
+      value: 1 minute
+    - name: SHOPPULSE_WATERMARK_DELAY
+      value: 10 minutes
+    envFrom:
+    - secretRef:
+        name: shoppulse-secrets
+    ports:
+    - name: metrics
+      containerPort: 9108
+      protocol: TCP
+    nodeSelector:
+      kubernetes.io/hostname: k3s-win2
+  executor:
+    instances: 2
+    cores: 1
+    coreRequest: 500m
+    coreLimit: '1'
+    memory: 1g
+    labels:
+      app: shoppulse
+      job: kpi-minute
+    env:
+    - name: SHOPPULSE_PROFILE
+      value: k8s
+    - name: SHOPPULSE_HIVE_METASTORE_URI
+      value: 'null'
+    - name: SHOPPULSE_SINK_MODE
+      value: local
+    - name: SHOPPULSE_TOPIC_EVENTS
+      value: shoppulse.smoke.events
+    - name: SHOPPULSE_LAKE_ROOT
+      value: hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/config-test/late-wm10-1226-204424/lake
+    - name: SHOPPULSE_CHECKPOINT_ROOT
+      value: hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/config-test/late-wm10-1226-204424/checkpoints
+    - name: PYTHONPATH
+      value: /opt/shoppulse
+    - name: HADOOP_USER_NAME
+      value: spark
+    - name: SHOPPULSE_SHUFFLE_PARTITIONS
+      value: '12'
+    - name: SHOPPULSE_KPI_WINDOW
+      value: 1 minute
+    - name: SHOPPULSE_WATERMARK_DELAY
+      value: 10 minutes
+    envFrom:
+    - secretRef:
+        name: shoppulse-secrets
+    nodeSelector:
+      kubernetes.io/hostname: k3s-win2
+

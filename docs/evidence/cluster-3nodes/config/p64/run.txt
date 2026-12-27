@@ -1,0 +1,11 @@
+== p64: shuffle=64 executor=2(1g) max/trigger=2500 window=1 minute watermark=10 minutes trigger=now node=k3s-win2 topic=shoppulse.smoke.events
+sparkapplication.sparkoperator.k8s.io/cfg-p64 created
++446 s | batch=0 rows=2498 in/s=0.0 proc/s=9.1 state=2656 dropped=0
++590 s | batch=1 rows=2496 in/s=9.0 proc/s=17.3 state=5229 dropped=0
++684 s | batch=2 rows=6 in/s=0.0 proc/s=0.1 state=3363 dropped=0
+== cfg-p64: COMPLETED sau 690 s; HDFS /shoppulse/config-test/p64-1226-195715
+root=/shoppulse/config-test/p64-1226-195715 state=COMPLETED seconds=690
+2026-12-26 20:05:07,100 batch=0 rows=2498 in/s=0.0 proc/s=9.1 state=2656 dropped=0
+2026-12-26 20:07:32,682 batch=1 rows=2496 in/s=9.0 proc/s=17.3 state=5229 dropped=0
+2026-12-26 20:09:03,031 batch=2 rows=6 in/s=0.0 proc/s=0.1 state=3363 dropped=0
+         133          386             377198 /shoppulse/config-test/p64-1226-195715/checkpoints/kpi_minute/state

@@ -1,0 +1,3 @@
+2026-12-26 19:56:34,924 INFO Đọc /data/smoke.csv
+%4|1798314997.603|GETPID|replayer-54a4ae#producer-1| [thrd:main]: Failed to acquire idempotence PID from broker sasl_plaintext://shoppulse-dual-role-1.shoppulse-kafka-brokers.kafka.svc:9094/1: Broker: Coordinator load in progress: retrying
+2026-12-26 19:57:07,894 INFO Kết thúc: {'sent': 5000, 'seconds': 32.4, 'events_per_second': 154.1, 'chaos': {'emitted': 5000, 'duplicates': 0, 'delayed': 0, 'max_delay_s': 0.0, 'delayed_beyond_600s': 0, 'delayed_beyond_300s': 0}, 'event_time_mode': 'original', 'delivery_errors': 0}

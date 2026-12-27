@@ -1,0 +1,11 @@
+== w5: shuffle=12 executor=2(1g) max/trigger=2500 window=5 minutes watermark=10 minutes trigger=now node=k3s-win2 topic=shoppulse.smoke.events
+sparkapplication.sparkoperator.k8s.io/cfg-w5 created
++323 s | batch=0 rows=2498 in/s=0.0 proc/s=15.3 state=2539 dropped=0
++382 s | batch=1 rows=2496 in/s=15.3 proc/s=43.1 state=5059 dropped=0
++415 s | batch=2 rows=6 in/s=0.1 proc/s=0.2 state=3282 dropped=0
+== cfg-w5: COMPLETED sau 421 s; HDFS /shoppulse/config-test/w5-1226-201717
+root=/shoppulse/config-test/w5-1226-201717 state=COMPLETED seconds=421
+2026-12-26 20:23:02,974 batch=0 rows=2498 in/s=0.0 proc/s=15.3 state=2539 dropped=0
+2026-12-26 20:24:02,309 batch=1 rows=2496 in/s=15.3 proc/s=43.1 state=5059 dropped=0
+2026-12-26 20:24:35,423 batch=2 rows=6 in/s=0.1 proc/s=0.2 state=3282 dropped=0
+          29           74             327681 /shoppulse/config-test/w5-1226-201717/checkpoints/kpi_minute/state

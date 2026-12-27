@@ -1,0 +1,8 @@
+root=/shoppulse/config-test/late-wm10-1226-204424 state=COMPLETED seconds=656
+2026-12-26 20:52:26,667 batch=0 rows=997 in/s=0.0 proc/s=3.4 state=1030 dropped=0
+2026-12-26 20:53:13,268 batch=1 rows=997 in/s=3.4 proc/s=21.5 state=2033 dropped=0
+2026-12-26 20:53:51,772 batch=2 rows=996 in/s=21.5 proc/s=25.4 state=3013 dropped=0
+2026-12-26 20:54:26,463 batch=3 rows=997 in/s=25.5 proc/s=29.6 state=3746 dropped=0
+2026-12-26 20:54:54,470 batch=4 rows=997 in/s=29.6 proc/s=35.3 state=4011 dropped=1
+2026-12-26 20:55:18,930 batch=5 rows=238 in/s=8.4 proc/s=9.2 state=3405 dropped=0
+2026-12-26 20:55:39,560 batch=6 rows=0 in/s=0.0 proc/s=0.0 state=3363 dropped=0

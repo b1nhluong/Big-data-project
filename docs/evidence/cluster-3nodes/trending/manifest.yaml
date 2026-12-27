@@ -1,0 +1,97 @@
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+metadata:
+  name: trending-smoke
+  namespace: compute
+  labels:
+    app: shoppulse
+    layer: speed
+    job: trending
+spec:
+  type: Python
+  pythonVersion: '3'
+  mode: cluster
+  image: shoppulse/spark:1.0-ab
+  imagePullPolicy: IfNotPresent
+  mainApplicationFile: local:///opt/trending-code/trending.py
+  arguments:
+  - --source
+  - kafka
+  - --available-now
+  - --max-per-trigger
+  - '2500'
+  sparkVersion: 3.5.7
+  restartPolicy:
+    type: Never
+  sparkConf:
+    spark.sql.shuffle.partitions: '12'
+    spark.ui.prometheus.enabled: 'true'
+    spark.sql.streaming.metricsEnabled: 'true'
+    spark.kubernetes.driver.annotation.prometheus.io/scrape: 'true'
+    spark.hadoop.fs.defaultFS: hdfs://hdfs-namenode.storage.svc.cluster.local:8020
+  driver:
+    cores: 1
+    coreRequest: 500m
+    coreLimit: '1'
+    memory: 1g
+    serviceAccount: spark
+    labels:
+      app: shoppulse
+      job: trending
+    env:
+    - name: SHOPPULSE_PROFILE
+      value: k8s
+    - name: PYTHONPATH
+      value: /opt/shoppulse
+    - name: HADOOP_USER_NAME
+      value: spark
+    - name: SHOPPULSE_TOPIC_EVENTS
+      value: shoppulse.smoke.events
+    - name: SHOPPULSE_CHECKPOINT_ROOT
+      value: hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/trending-1227-221040/checkpoints
+    - name: SHOPPULSE_SHUFFLE_PARTITIONS
+      value: '12'
+    envFrom:
+    - secretRef:
+        name: shoppulse-secrets
+    ports:
+    - name: metrics
+      containerPort: 9108
+      protocol: TCP
+    volumeMounts:
+    - name: code
+      mountPath: /opt/trending-code
+    nodeSelector:
+      kubernetes.io/hostname: k3s-win2
+  executor:
+    instances: 2
+    cores: 1
+    coreRequest: 500m
+    coreLimit: '1'
+    memory: 1g
+    labels:
+      app: shoppulse
+      job: trending
+    env:
+    - name: SHOPPULSE_PROFILE
+      value: k8s
+    - name: PYTHONPATH
+      value: /opt/shoppulse
+    - name: HADOOP_USER_NAME
+      value: spark
+    - name: SHOPPULSE_TOPIC_EVENTS
+      value: shoppulse.smoke.events
+    - name: SHOPPULSE_CHECKPOINT_ROOT
+      value: hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/trending-1227-221040/checkpoints
+    - name: SHOPPULSE_SHUFFLE_PARTITIONS
+      value: '12'
+    envFrom:
+    - secretRef:
+        name: shoppulse-secrets
+    nodeSelector:
+      kubernetes.io/hostname: k3s-win2
+  volumes:
+  - name: code
+    configMap:
+      name: trending-code
+

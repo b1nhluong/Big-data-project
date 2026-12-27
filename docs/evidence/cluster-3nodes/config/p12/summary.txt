@@ -1,0 +1,4 @@
+root=/shoppulse/config-test/p12-1226-200915 state=COMPLETED seconds=419
+2026-12-26 20:15:06,123 batch=0 rows=2498 in/s=0.0 proc/s=16.5 state=2656 dropped=0
+2026-12-26 20:16:05,172 batch=1 rows=2496 in/s=16.5 proc/s=43.1 state=5229 dropped=0
+2026-12-26 20:16:44,191 batch=2 rows=6 in/s=0.1 proc/s=0.1 state=3363 dropped=0

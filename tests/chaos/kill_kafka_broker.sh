@@ -29,6 +29,16 @@ job_state() { kubectl -n compute get job "$JOB" -o jsonpath='{.status.succeeded}
 summary() { awk -v b="$BROKER" '{for(i=1;i<=NF;i++){if($i=="Leader:")l=$(i+1); if($i=="Isr:")s=$(i+1)}
   if(l==b)a++; if(split(s,x,",")<3)u++; n++} END {if(n) printf "%d/%d", a, u; else printf "?/?"}'; }
 
+# Controller tự ghi log khi loại một broker. Cần dòng này vì broker có thể rớt rồi vào lại ISR
+# trong vài giây, lọt giữa hai lần hỏi (gặp thật 28/12: bị loại ở +13 s, đủ ISR lại trước +20 s).
+fenced() {
+  local p
+  for p in $(kubectl -n kafka get pods -l strimzi.io/pool-name=dual-role -o name 2>/dev/null); do
+    kubectl -n kafka logs "$p" -c kafka --since-time="$1" 2>/dev/null \
+      | grep -E "Fencing broker $BROKER |handleBrokerFenced: changing" | sed -E 's/ INFO .* - \[/ [/' || true
+  done
+}
+
 echo "== Chuẩn bị $(date -u +%FT%TZ): topic và quyền ghi cho chaos"
 kubectl apply -f infra/k8s/kafka/topics.yaml -f infra/k8s/kafka/users.yaml
 kubectl -n kafka wait "kafkatopic/$TOPIC" kafkauser/replayer --for=condition=Ready --timeout=180s
@@ -60,7 +70,7 @@ echo "Đã ghi $((MID - BEFORE)) bản ghi trước sự cố"
 (( MID > BEFORE && MID - BEFORE < EXPECT )) || { echo "Replayer không ở giữa chừng, không tắt broker" >&2; exit 1; }
 
 echo "== [SỰ CỐ] kill -9 Kafka trên $VICTIM lúc $(date -u +%FT%TZ)"
-T0=$(date +%s)
+T0=$(date +%s); T0_UTC=$(date -u +%FT%TZ)
 # tìm tiến trình theo comm để không tự khớp với chính lệnh này
 kubectl -n kafka exec "$VICTIM" -c kafka -- bash -c \
   'for p in /proc/[0-9]*; do if [ "$(cat $p/comm 2>/dev/null)" = java ]; then echo "PID ${p#/proc/}"; kill -9 "${p#/proc/}"; fi; done' || true
@@ -70,6 +80,10 @@ while (( $(date +%s) - T0 < TIMEOUT )); do
   S=$(topic_describe | summary); RD=$(ready); RS=$(restarts); J=$(job_state)
   echo "+$(( $(date +%s) - T0 )) s | $VICTIM ready=${RD:-?} restarts=${RS:-?} | leader ở broker $BROKER / partition thiếu ISR = $S | replayer ok/lỗi = $J"
   case "$S" in "?/?"|*/0) ;; *) SAW_DOWN=1 ;; esac
+  if [ "$SAW_DOWN" = 0 ]; then
+    F=$(fenced "$T0_UTC")
+    if grep -q "Fencing broker $BROKER " <<<"$F"; then SAW_DOWN=1; echo "== [KAFKA TỰ XỬ LÝ] log của controller:"; echo "$F"; fi
+  fi
   env_watch "$VICTIM"
   if [ "$SAW_DOWN" = 1 ] && [ "${RS:-0}" -gt "$R0" ] && [ "$RD" = True ] && [ "${S#*/}" = 0 ]; then
     [ -n "$RTO" ] || { RTO=$(( $(date +%s) - T0 )); echo "== [PHỤC HỒI] $VICTIM chạy lại, mọi partition đủ 3 bản sao sau $RTO s"; }
@@ -84,7 +98,7 @@ grep "Kết thúc" "$OUT/chaos_kafka_replayer.log" || tail -5 "$OUT/chaos_kafka_
 AFTER=$(topic_total); [ "$AFTER" != "?" ] || AFTER=$BEFORE
 GOT=$((AFTER - BEFORE)); J=$(job_state); env_watch "$VICTIM"
 SENT=$(sed -n "s/.*Kết thúc: {'sent': \([0-9]*\).*/\1/p" "$OUT/chaos_kafka_replayer.log" | tail -1); SENT=${SENT:-?}
-echo "== KẾT QUẢ: cần gửi $EXPECT, replayer xác nhận đã gửi $SENT, Kafka nhận $GOT; phục hồi ${RTO:-?} s; thấy ISR giảm: $([ $SAW_DOWN = 1 ] && echo có || echo không)"
+echo "== KẾT QUẢ: cần gửi $EXPECT, replayer xác nhận đã gửi $SENT, Kafka nhận $GOT; phục hồi ${RTO:-?} s; thấy broker bị loại khỏi ISR: $([ $SAW_DOWN = 1 ] && echo có || echo không)"
 if [ -n "$NOISE" ]; then echo "CHAOS_KAFKA: KHÔNG KẾT LUẬN ĐƯỢC, có sự cố ngoài kịch bản"; exit 3
 elif [ "$DONE" = 1 ] && [ "$SENT" = "$EXPECT" ] && [ "$GOT" = "$EXPECT" ] && [ "$J" = "1/" ] && [ "$SAW_DOWN" = 1 ]; then echo "CHAOS_KAFKA: ĐẠT"
 else echo "CHAOS_KAFKA: CHƯA ĐẠT, xem log"; exit 1; fi

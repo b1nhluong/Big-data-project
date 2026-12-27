@@ -1,0 +1,4 @@
+root=/shoppulse/config-test/p64-1226-195715 state=COMPLETED seconds=690
+2026-12-26 20:05:07,100 batch=0 rows=2498 in/s=0.0 proc/s=9.1 state=2656 dropped=0
+2026-12-26 20:07:32,682 batch=1 rows=2496 in/s=9.0 proc/s=17.3 state=5229 dropped=0
+2026-12-26 20:09:03,031 batch=2 rows=6 in/s=0.0 proc/s=0.1 state=3363 dropped=0

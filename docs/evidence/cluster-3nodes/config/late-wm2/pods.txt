@@ -1,0 +1,3 @@
+cfg-late-wm2-driver                            1/1   Running       0              8m9s    10.42.3.82   k3s-win2   <none>   <none>
+shoppulse-kpi-minute-703238a2b424f6cc-exec-1   1/1   Terminating   0              7m18s   10.42.3.83   k3s-win2   <none>   <none>
+shoppulse-kpi-minute-703238a2b424f6cc-exec-2   1/1   Terminating   0              7m17s   10.42.3.84   k3s-win2   <none>   <none>

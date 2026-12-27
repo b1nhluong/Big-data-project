@@ -1,0 +1,55 @@
+k3s-mac lệch 0 giây: ổn
+k3s-win1 lệch 0 giây: ổn
+k3s-win2 lệch 0 giây: ổn
+== 2026-12-27T22:10:41Z trending: cửa sổ 10 phút, trượt 1 phút, watermark 10 phút, top 50; topic=shoppulse.smoke.events
+Số dòng trong Cassandra trước khi chạy: 0
+sparkapplication.sparkoperator.k8s.io/trending-smoke created
++6 s | driver đã chạy, đợi batch đầu (thường 3-5 phút)
++272 s | batch=0 rows=2498 in/s=0.0 proc/s=16.5 state=18730 dropped=0
++392 s | batch=1 rows=2496 in/s=16.5 proc/s=21.0 state=34495 dropped=0
++437 s | batch=2 rows=6 in/s=0.1 proc/s=0.1 state=19916 dropped=0
+== trending-smoke: COMPLETED sau 445 s
+== Đọc lại kết quả từ Cassandra và Redis
+Cassandra: 1050 dòng; Redis: 50 sản phẩm, còn 3585 s thì hết hạn
+{
+ "newest_event": "2019-11-01 00:31:48+00:00",
+ "last_closed_window": "2019-11-01 00:21:48+00:00",
+ "expected_rows": 1050,
+ "spark_rows": 1050,
+ "matched_rows": 1050,
+ "missing": 0,
+ "extra": 0,
+ "windows": 21,
+ "first_window_end": "2019-11-01 00:01:00+00:00",
+ "last_window_end": "2019-11-01 00:21:00+00:00",
+ "redis_products": 50,
+ "redis_equals_last_window": true,
+ "top5_last_window": [
+  {
+   "product_id": 1801881,
+   "score": 61.0,
+   "views": 10
+  },
+  {
+   "product_id": 1004856,
+   "score": 27.0,
+   "views": 16
+  },
+  {
+   "product_id": 4804295,
+   "score": 23.0,
+   "views": 14
+  },
+  {
+   "product_id": 1004873,
+   "score": 21.0,
+   "views": 10
+  },
+  {
+   "product_id": 1005105,
+   "score": 20.0,
+   "views": 12
+  }
+ ]
+}
+TRENDING: ĐẠT
