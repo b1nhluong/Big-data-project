@@ -1,0 +1,56 @@
+# Trino MỘT node để thử truy vấn liên nguồn HDFS + Cassandra trên dữ liệu smoke.
+# Khác bản đầy đủ (values.yaml): không có worker riêng, và catalog hive dùng metastore dạng file
+# trên HDFS thay cho Hive Metastore + PostgreSQL. Không dùng cho production.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: trino-smoke-catalog, namespace: serving, labels: {app: trino-smoke}}
+data:
+  cassandra.properties: |
+    connector.name=cassandra
+    cassandra.contact-points=cassandra.storage.svc.cluster.local
+    cassandra.load-policy.use-dc-aware=true
+    cassandra.load-policy.dc-aware.local-dc=dc1
+    cassandra.security=PASSWORD
+    cassandra.username=${ENV:CASSANDRA_READER_USER}
+    cassandra.password=${ENV:CASSANDRA_READER_PASSWORD}
+    cassandra.consistency-level=ONE
+  hive.properties: |
+    connector.name=hive
+    hive.metastore=file
+    hive.metastore.catalog.dir=hdfs://hdfs-namenode.storage.svc.cluster.local:8020/shoppulse/trino-smoke
+    fs.hadoop.enabled=true
+    hive.config.resources=/etc/trino-hadoop/core-site.xml
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: trino-smoke, namespace: serving, labels: {app: trino-smoke}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: trino-smoke}}
+  template:
+    metadata: {labels: {app: trino-smoke}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: k3s-win2}
+      containers:
+        - name: trino
+          image: trinodb/trino:476
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: HADOOP_USER_NAME, value: spark}
+            - {name: CASSANDRA_READER_USER, valueFrom: {secretKeyRef: {name: shoppulse-secrets, key: CASSANDRA_READER_USER}}}
+            - {name: CASSANDRA_READER_PASSWORD, valueFrom: {secretKeyRef: {name: shoppulse-secrets, key: CASSANDRA_READER_PASSWORD}}}
+          ports: [{name: http, containerPort: 8080}]
+          readinessProbe:
+            exec: {command: [/usr/lib/trino/bin/health-check]}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 30
+          resources: {requests: {cpu: 500m, memory: 2560Mi}, limits: {memory: 3Gi}}
+          volumeMounts:
+            - {name: catalog, mountPath: /etc/trino/catalog}
+            - {name: hadoop, mountPath: /etc/trino-hadoop}
+      volumes:
+        - {name: catalog, configMap: {name: trino-smoke-catalog}}
+        - {name: hadoop, configMap: {name: trino-hadoop-conf}}

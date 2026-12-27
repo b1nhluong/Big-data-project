@@ -1,0 +1,62 @@
+{
+ "newest_event": "2019-11-01 00:31:48+00:00",
+ "last_closed_window": "2019-11-01 00:21:48+00:00",
+ "expected_rows": 1050,
+ "spark_rows": 1050,
+ "matched_rows": 1050,
+ "missing": 0,
+ "extra": 0,
+ "windows": 21,
+ "first_window_end": "2019-11-01 00:01:00+00:00",
+ "last_window_end": "2019-11-01 00:21:00+00:00",
+ "redis_products": 50,
+ "redis_equals_last_window": true,
+ "top5_last_window": [
+  {
+   "product_id": 1801881,
+   "score": 61.0,
+   "views": 10,
+   "carts": 7,
+   "purchases": 6,
+   "removes": 0,
+   "formula": "10×1 + 7×3 + 6×5 = 61"
+  },
+  {
+   "product_id": 1004856,
+   "score": 27.0,
+   "views": 16,
+   "carts": 2,
+   "purchases": 1,
+   "removes": 0,
+   "formula": "16×1 + 2×3 + 1×5 = 27"
+  },
+  {
+   "product_id": 4804295,
+   "score": 23.0,
+   "views": 14,
+   "carts": 3,
+   "purchases": 0,
+   "removes": 0,
+   "formula": "14×1 + 3×3 + 0×5 = 23"
+  },
+  {
+   "product_id": 1004873,
+   "score": 21.0,
+   "views": 10,
+   "carts": 2,
+   "purchases": 1,
+   "removes": 0,
+   "formula": "10×1 + 2×3 + 1×5 = 21"
+  },
+  {
+   "product_id": 1005105,
+   "score": 20.0,
+   "views": 12,
+   "carts": 1,
+   "purchases": 1,
+   "removes": 0,
+   "formula": "12×1 + 1×3 + 1×5 = 20"
+  }
+ ]
+}
+TRENDING: ĐẠT

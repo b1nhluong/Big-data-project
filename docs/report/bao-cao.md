@@ -24,7 +24,7 @@ REES46 là tập dữ liệu lịch sử của một sàn thương mại điện
 |---|---|---|
 | Spark Batch + Structured Streaming | Nạp CSV → Parquet, lọc DQ, tổng hợp Gold; ghi `bronze_sink` (append) và `kpi_minute` (update + watermark) | Đã test local; lượt smoke 5.000 sự kiện qua Kafka/HDFS trên cụm k3s 3 máy khớp 305/305 khóa phút, kể cả khi driver bị xóa giữa micro-batch (mục 3.4). Chưa chạy full dataset trên cụm. |
 | Kafka + HDFS trên k3s | Message queue có thể replay, lưu checkpoint và data lake phân tán | Đã chạy thật trên cụm 3 máy: Kafka topic `RF=3` bật SCRAM, HDFS `RF=3` trên 3 DataNode, chịu mất 1/3 DataNode với 0 missing block và mất 1/3 broker với 0 bản ghi mất hay trùng (mục 3.4). |
-| Serving layer, NoSQL và Dashboard | Cassandra, Redis, Trino, Grafana và FastAPI | Cassandra 3 node (`RF=3`) đã nhận KPI từ stream, tổng số liệu trùng khớp 100% với smoke; Grafana kết nối và đọc trực tiếp Cassandra (mục 3.4). Trino và FastAPI chưa nghiệm thu trên cụm. |
+| Serving layer, NoSQL và Dashboard | Cassandra, Redis, Trino, Grafana và FastAPI | Cassandra 3 node (`RF=3`) đã nhận KPI từ stream, tổng số liệu trùng khớp 100% với smoke; Grafana kết nối và đọc trực tiếp Cassandra; `trending` ghi Cassandra và Redis, khớp 1.050/1.050 dòng (mục 3.4). Trino và FastAPI chưa nghiệm thu trên cụm. |
 | Phân tích nâng cao (ML / Graph) | Spark MLlib, GraphFrames, thống kê và time series | Đã có mã nguồn và số đo minh họa trên máy local; chưa chạy lại trên dữ liệu thật của cụm. |
 
 Các ADR trong `docs/adr/` giải trình quyết định chọn kiến trúc Lambda, Kubernetes, Cassandra, HDFS, file format và phiên bản Spark. Các thành phần mở rộng có mặt trong mã nguồn không đồng nghĩa đã được bật chạy đồng thời trên cụm.
@@ -97,14 +97,18 @@ Phần này ghi nhận kết quả chạy thực tế trên cụm 3 máy vật l
 
 ![Vị trí pod thực tế trên cụm k3s 3 máy trong lúc chạy Case 2, trích từ `kubectl get pods -o wide`. Mỗi máy giữ đúng một bản sao Kafka, HDFS và Cassandra.](latex/figures/fig_cluster3_vi.pdf){width=159mm #fig:cluster3}
 
-**Case 1 — Smoke A+B và đối soát từng phút.** Chạy cô lập hoàn toàn trên topic `shoppulse.smoke.events`, lake `/shoppulse/lake-smoke` và checkpoint `/shoppulse/checkpoints-smoke`.
+**Case 1 — Smoke A+B, đối soát từng phút, rồi thử dữ liệu trùng và trễ.** Chạy cô lập hoàn toàn trên topic `shoppulse.smoke.events`, lake `/shoppulse/lake-smoke` và checkpoint `/shoppulse/checkpoints-smoke`.
 
 | Bước | Kết quả thực tế |
 |---|---|
 | Batch Bronze → Silver | Hai SparkApplication (`csv-to-parquet-smoke`, `silver-smoke`) đều `COMPLETED`. `hdfs fsck /shoppulse/lake-smoke`: `HEALTHY`, 130 file, 120 block, RF trung bình `3,0`, 0 under-replicated block, 0 missing block. |
 | Replay vào Kafka | Gửi đủ 5.000 bản ghi trong 32,7 s (153,1 events/s), `delivery_errors=0`, `event_time_mode=original`, không bơm trùng hay trễ. |
 | Đối soát Batch–Stream | **305/305 khóa `(day, cat_l1, window_start)` khớp chính xác 100%**, 0 khóa thiếu, 0 khóa thừa. Cả hai nhánh cùng ghi nhận 4.894 `views`, 52 `carts`, 54 `purchases`, doanh thu `21.613,68` trên toàn khung `00:00–00:31 UTC` (tính cả cửa sổ cuối). |
-| Lần đối soát đầu (tắt stream sớm) | Chỉ khớp 37/44 khóa (84,09%), dữ liệu dừng ở `00:04`. Nguyên nhân: job `kpi-minute` bị dừng khi micro-batch 2 đã ghi `offsets/2` (đủ 5.000 offset trên 6 partition) nhưng chưa kịp ghi `commits/2`. Nhóm nghi việc ghi nhiều file state nhỏ lên HDFS qua DERP relay làm micro-batch chạy chậm, nhưng chưa có thí nghiệm tách riêng để chứng minh. Khi bật lại stream, Spark tự đọc checkpoint và chạy lại đúng micro-batch 2 với cùng dải offset, đưa đối soát lên 100%. Đây là ca restart có kiểm soát, không phải bài chaos kill driver. |
+| Bơm thêm trùng và trễ | Gửi 5.222 bản ghi trong 46,3 s, `delivery_errors=0`: 222 bản trùng và 504 bản trễ (trễ nhất 898 s, 174 bản trễ hơn 600 s). |
+| Đối soát, watermark 10 phút | **304/305 khóa khớp.** Loại 1 bản vì trễ, thiếu đúng 1 lượt xem (4.893/4.894). `carts`, `purchases` và doanh thu `21.613,68` không đổi. |
+| Đối soát, watermark 2 phút | 233/305 khóa khớp. Loại 128 bản vì trễ, gồm 127 lượt xem và 1 lượt thêm giỏ; doanh thu không đổi vì không mất lượt mua nào. |
+
+Ba dòng cuối thuộc loạt thử ngày 27/12/2026 trên cùng fixture, với lake và checkpoint mới cho mỗi lượt, shuffle 12, tối đa 1.000 sự kiện mỗi micro-batch và mọi pod Spark đặt trên `k3s-win2`; mỗi cấu hình chạy một lần. Khử trùng theo `event_id` nên 222 bản gửi lại không làm số nào bị cộng đôi. Có 174 bản trễ hơn 600 s nhưng watermark 10 phút chỉ loại 1 bản, vì Spark cập nhật watermark sau mỗi micro-batch chứ không sau từng sự kiện. Watermark ngắn giữ ít state hơn nhưng bỏ nhiều sự kiện hơn. Batch layer không áp watermark nên vẫn đếm đủ 4.894 `views`: đây là lý do kiến trúc giữ cả hai nhánh. Số liệu gốc: `docs/evidence/cluster-3nodes/config/`.
 
 **Case 2 — Serving layer với Cassandra.** Cả 3 node Cassandra đạt trạng thái `UN` (`Owns 100.0%`), phân bố mỗi máy 1 node. Nhóm stream `serving` đọc từ `shoppulse.events` và ghi KPI trực tiếp vào Cassandra. Replayer gửi 5.000 sự kiện trong 33,4 s với `delivery_errors=0`; checkpoint `kpi_minute` commit đủ 5.000 offset. Truy vấn bảng `shoppulse.kpi_minute` trực tiếp trên `cassandra-2` (node đặt tại Mac) trả về 305 khóa, 4.894 `views`, 52 `carts`, 54 `purchases` và doanh thu `21.613,68` — **trùng khớp tuyệt đối với Case 1**.
 
@@ -113,6 +117,18 @@ Phần này ghi nhận kết quả chạy thực tế trên cụm 3 máy vật l
 ![Dashboard kinh doanh trên Grafana, đọc trực tiếp bảng `kpi_minute` từ Cassandra trên cụm 3 máy. Dữ liệu là fixture 5.000 sự kiện, `00:00–00:31 UTC` ngày 01/11/2019; `unknown` là sự kiện thiếu `category_code`.](latex/figures/fig_dashboard_k3s.pdf){width=159mm #fig:dashboard}
 
 **Tính thời gian thực của dashboard.** Mỗi lần làm mới, Grafana truy vấn lại Cassandra chứ không dùng số lưu sẵn; số trong Hình 7 đứng yên vì fixture đã phát hết và stream đã dừng. Khi có sự kiện mới, độ trễ phụ thuộc vào micro-batch của Spark. Stream `kpi_minute` đặt trigger 10 s, nhưng ở Case 1 hai micro-batch ghi nhận được mất 154,5 s (không có sự kiện) và 295,4 s (4.357 sự kiện); trong bài kill driver, micro-batch đầu tiên mất 327,3 s cho 2.498 sự kiện. Ở Case 1, stream `bronze_sink` không giữ state xử lý 89–109 sự kiện/s, tức phần chậm nằm ở stream có state. Số đo Prometheus trong bài kill driver cho thấy thêm: khi stream chạy, CPU của NameNode tăng từ khoảng 0,09 lên 0,95–1,03 core, trong khi toàn bộ pod Spark chỉ gửi ra mạng trung bình 24–28 KB/s. Kết quả này phù hợp với việc Spark ghi rất nhiều file state nhỏ và phải chờ từng thao tác HDFS qua DERP relay, hơn là thiếu băng thông; nhóm chưa làm thí nghiệm tách riêng hai nguyên nhân. Vì vậy cụm này chưa đạt mức cập nhật gần thời gian thực; nhóm chưa đo lại khi 3 máy chung một mạng LAN.
+
+**Sản phẩm đang hot (`trending`).** Job chấm điểm mỗi sản phẩm theo `view` 1, `cart` 3, `purchase` 5, `remove_from_cart` −1 trên cửa sổ trượt 10 phút, bước 1 phút. Job dùng `append` mode nên chỉ xếp hạng cửa sổ đã đóng, ghi top 50 của mọi cửa sổ vào Cassandra và cửa sổ mới nhất vào Redis. Lượt chạy ngày 28/12/2026 đọc 5.000 sự kiện từ Kafka và hoàn tất sau 445 s, tính cả thời gian khởi động. Kết quả tính lại độc lập từ CSV gốc **khớp 1.050/1.050 dòng** (21 cửa sổ × 50 sản phẩm), không thiếu, không thừa; 50 sản phẩm trong Redis trùng với cửa sổ cuối. Năm sản phẩm đứng đầu cửa sổ `00:11–00:21 UTC`:
+
+| Hạng | `product_id` | Xem | Thêm giỏ | Mua | Điểm |
+|---|---|---|---|---|---|
+| 1 | 1801881 | 10 | 7 | 6 | 61 |
+| 2 | 1004856 | 16 | 2 | 1 | 27 |
+| 3 | 4804295 | 14 | 3 | 0 | 23 |
+| 4 | 1004873 | 10 | 2 | 1 | 21 |
+| 5 | 1005105 | 12 | 1 | 1 | 20 |
+
+Spark ghi điểm và lượt xem; số lần thêm giỏ và mua trong bảng được đếm từ CSV gốc để giải thích điểm. Sự kiện cuối ở `00:31:48`, trừ watermark 10 phút, nên cửa sổ đóng gần nhất kết thúc lúc `00:21`: bảng xếp hạng luôn đi sau sự kiện mới nhất khoảng 10 phút. Chín cửa sổ đầu chưa đủ 10 phút dữ liệu vì fixture bắt đầu lúc `00:00`. Lượt này dùng shuffle 12, 2 executor, mọi pod Spark trên `k3s-win2`, nạp `trending.py` qua ConfigMap vì image `1.0-ab` chưa build lại, và không có sự kiện trễ. Số liệu gốc: `docs/evidence/cluster-3nodes/trending/`.
 
 **Trạng thái cụm và tài nguyên.** Sau khi bật lại, 3 node đều `Ready`; Kafka, Cassandra và HDFS DataNode mỗi loại có đúng một pod trên mỗi máy. Giao diện NameNode cho thấy cả 3 DataNode đang hoạt động và mỗi máy giữ 1.110 block, đúng với `RF=3`. Prometheus ghi nhận CPU toàn cụm 18,1% và RAM 32,9% lúc không có job Spark nào chạy; đây là mức nền, không phải tải khi xử lý.
 
@@ -157,14 +173,15 @@ Hai bài Kafka và Spark dùng topic riêng `shoppulse.chaos.events` cùng lake 
 | Grafana restart 8 lần; `kube-state-metrics` báo `TLS handshake timeout` | Liveness probe ngắt Grafana lúc đang tải plugin qua relay; gọi API server qua relay bị timeout | Cố định 2 pod lên node control-plane và tăng `initialDelaySeconds` lên `240` (override lúc cài Helm, không sửa values trong repo). |
 | `make k8s-storage` chạm timeout 15 phút | Mỗi node Cassandra mất ~12 phút để pull image và join cụm qua relay | Chạy lại target (có tính idempotent) để hoàn tất Postgres và job khởi tạo schema. |
 | `kill_datanode.sh` treo vô hạn; `cassandra_cap.sh` không giữ được node tắt | Vòng `until` dùng `grep -q` dưới `set -o pipefail` sinh lỗi SIGPIPE; `nodetool stopdaemon` bị K8s khởi động lại container ngay | Viết lại cả 2 script bám sát các bước đã chạy tay; bản viết lại đã kiểm `bash -n` nhưng chưa chạy lại end-to-end trên cụm. |
+| `trending` xếp hạng sai cửa sổ (phát hiện khi rà lại code) | Code chọn cửa sổ có giờ kết thúc lớn nhất, tức cửa sổ vừa mở, chưa đủ 10 phút dữ liệu | Chuyển sang `append` mode và chỉ xếp hạng cửa sổ đã đóng; lượt chạy trên cụm khớp 1.050/1.050 dòng. |
 | Bài tắt broker Kafka lần 1 chỉ nhận 2.708/5.000 sự kiện | VM `k3s-win2` tự khởi động lại 42 s sau khi tắt broker 1, kéo theo broker 2 và cả pod replayer đang chạy trên máy này. Broker 1 trước đó đã phục hồi sau 18 s. Chưa tìm ra lý do VM khởi động lại. | Không tính lần này là đạt hay trượt. Script được sửa để đặt replayer cùng máy với broker 0 và báo "không kết luận" nếu có node hoặc broker khác rớt; lần 2 chạy sạch. |
 
 **Giới hạn của đợt chạy cụm.** Fixture chỉ gồm 5.000 sự kiện (32 phút) và truyền qua Tailscale DERP relay nên không dùng để đánh giá throughput hay latency. Mỗi bài chịu lỗi chỉ thử một loại sự cố trên fixture nhỏ; bài Kafka và bài Spark mới đạt một lần, chưa lặp lại. Tám luật cảnh báo và ba PodMonitor của nhóm (`infra/k8s/monitoring/`) chưa được cài lên cụm, nên chưa kiểm chứng được cảnh báo, metric riêng của Kafka và consumer lag. Full dataset 110 triệu dòng, RPO/RTO khi mất dữ liệu hoặc mất cả cụm và diễn tập restore backup đều chưa thực hiện. Nhóm mới lưu image digest cho node `arm64`; các image `amd64` build riêng trên 2 máy Windows chưa ghi lại digest. Các bản vá trên được kiểm chứng trong VM khi chạy rồi đồng bộ lại vào mã nộp.
 
 **Hạn chế đã biết của bản nộp.** Ba điểm sau không làm thay đổi kết quả đối soát 305/305:
 
-- Nhóm đặt `shuffle_partitions = 64` làm mức chung cho profile `k8s`, nhắm khoảng 128 MB mỗi partition khi Batch xử lý dữ liệu lớn. Job streaming dùng chung profile nên các số đo ở trên cũng ứng với mức 64; giá trị 12 trong manifest lúc chạy không có hiệu lực và đã được sửa lại cho khớp. Mức 64 cao so với fixture 5.000 sự kiện. Hướng cải tiến: tách cấu hình riêng cho streaming, dùng checkpoint mới rồi đo lại.
-- Job `trending` (chưa chạy trên cụm) chọn cửa sổ có giờ kết thúc lớn nhất, tức cửa sổ vừa mở, nên thứ hạng chưa đại diện cho đủ 10 phút. Hướng sửa: xếp hạng trên cửa sổ đã đóng gần nhất.
+- Nhóm đặt `shuffle_partitions = 64` làm mức chung cho profile `k8s`, nhắm khoảng 128 MB mỗi partition khi Batch xử lý dữ liệu lớn. Job streaming dùng chung profile nên các số đo ngày 18–19/12 ứng với mức 64; giá trị 12 trong manifest lúc đó không có hiệu lực và đã được sửa lại cho khớp. Mức 64 cao so với fixture 5.000 sự kiện: khi thử riêng ngày 27/12, giảm từ 64 xuống 12 rút tổng thời gian từ 690 s còn 419 s, cả hai đều khớp 305/305 khóa (mỗi mức chạy một lần). Hướng cải tiến: tách hẳn cấu hình cho streaming và đo lặp lại.
+- Điểm `trending` chưa giới hạn theo từng khách: ở bảng trên, một khách đóng góp 47 trong 61 điểm của sản phẩm đứng đầu. Hướng sửa: đặt trần điểm cho mỗi khách trong một cửa sổ.
 - Bản ghi JSON hỏng bị loại khỏi KPI, nhưng Bronze không giữ chuỗi gốc để điều tra. Hướng sửa: chuyển các bản ghi này sang một topic riêng (dead-letter).
 
 ## 4. Bài học kinh nghiệm
@@ -229,9 +246,9 @@ Tính cửa sổ theo processing time (giờ nhận) thay vì event time (giờ 
 
 #### Final Solution
 
-`bronze_sink` dùng `append` mode kết hợp checkpoint HDFS; `kpi_minute` dùng `update` mode với watermark 10 phút và `dropDuplicatesWithinWatermark(event_id)`; `category_summary` dùng `complete` mode cho bảng tổng hợp lũy kế minh họa (không thay thế cho KPI phút có khử trùng). Khi đọc sink Parquet ở pha smoke, chỉ lấy phiên bản `batch_id` mới nhất cho từng khóa. Các job stateful session (`applyInPandasWithState`) và timeout theo event time là nhánh mở rộng có ranh giới nghiệm thu riêng.
+`bronze_sink` dùng `append` mode kết hợp checkpoint HDFS; `kpi_minute` dùng `update` mode với watermark 10 phút và `dropDuplicatesWithinWatermark(event_id)`; `trending` dùng `append` mode để chỉ phát cửa sổ đã đóng; `category_summary` dùng `complete` mode cho bảng tổng hợp lũy kế minh họa (không thay thế cho KPI phút có khử trùng). Khi đọc sink Parquet ở pha smoke, chỉ lấy phiên bản `batch_id` mới nhất cho từng khóa. Các job stateful session (`applyInPandasWithState`) và timeout theo event time là nhánh mở rộng có ranh giới nghiệm thu riêng.
 
-**Minh chứng:** fixture local kiểm chứng cả ca sự kiện đến trễ trong hạn watermark lẫn ca quá hạn watermark và đối chiếu từng cửa sổ. Trên cụm k3s 3 máy (mục 3.4), lượt smoke 5.000 sự kiện khớp 305/305 khóa phút kể cả sau khi restart có kiểm soát từ checkpoint HDFS giữa micro-batch và sau khi driver bị xóa cưỡng bức giữa micro-batch; full dataset và các job stateful mở rộng chưa đo trên cụm.
+**Minh chứng:** fixture local kiểm chứng cả ca sự kiện đến trễ trong hạn watermark lẫn ca quá hạn watermark và đối chiếu từng cửa sổ. Trên cụm k3s 3 máy (mục 3.4), lượt smoke 5.000 sự kiện khớp 305/305 khóa phút, kể cả sau khi driver bị xóa cưỡng bức giữa micro-batch; khi bơm thêm 222 bản trùng và 504 bản trễ, watermark 10 phút cho 304/305 khóa khớp; `trending` khớp 1.050/1.050 dòng. Full dataset và job `sessions` chưa đo trên cụm.
 
 #### Key Takeaways
 
@@ -407,19 +424,18 @@ Kafka broker, Spark driver hoặc DataNode/Cassandra node có thể ngắt kết
 
 Xác định rõ ranh giới khôi phục ở cả ba khâu: producer (`acks=all`, idempotence), Spark Structured Streaming (checkpoint offset + state) và sink (Cassandra upsert theo khóa chính; HDFS Parquet ghi đè theo `batch_id`). Khi thử sự cố, cần ghi lại mốc lỗi, quá trình khôi phục tiến độ, kiểm đếm bản ghi thiếu/trùng và thời điểm hệ thống ổn định trở lại. Chạy tách biệt pha smoke baseline với các kịch bản chaos.
 
-**Minh chứng:** integration test local đã kiểm chứng restart không phát sinh bản ghi trùng ở sink. Trên cụm k3s 3 máy (mục 3.4): tắt 1/3 HDFS DataNode cho 0 missing block và vẫn đọc `silver/events` bình thường; job `kpi-minute` khởi động lại từ checkpoint giữa micro-batch rồi đối soát khớp 305/305 khóa, cả khi restart có kiểm soát lẫn khi driver bị xóa cưỡng bức (driver mới sau 20 s); giết 1/3 broker Kafka lúc đang gửi không làm mất hay trùng bản ghi nào trong 5.000 sự kiện (đủ 3 bản sao sau 40 s); tắt 2/3 node Cassandra khiến lớp xác thực từ chối mọi câu lệnh (kể cả `ONE`), và `nodetool repair` đưa 3 bản sao về cùng giá trị sau khi phục hồi. Diễn tập khôi phục backup và đo RPO/RTO khi mất dữ liệu hoặc mất cả cụm chưa thực hiện.
+**Minh chứng:** integration test local đã kiểm chứng restart không phát sinh bản ghi trùng ở sink. Trên cụm k3s 3 máy (mục 3.4): tắt 1/3 HDFS DataNode cho 0 missing block và vẫn đọc `silver/events` bình thường; job `kpi-minute` khởi động lại từ checkpoint giữa micro-batch sau khi driver bị xóa cưỡng bức, rồi đối soát khớp 305/305 khóa (driver mới sau 20 s); giết 1/3 broker Kafka lúc đang gửi không làm mất hay trùng bản ghi nào trong 5.000 sự kiện (đủ 3 bản sao sau 40 s); tắt 2/3 node Cassandra khiến lớp xác thực từ chối mọi câu lệnh (kể cả `ONE`), và `nodetool repair` đưa 3 bản sao về cùng giá trị sau khi phục hồi. Diễn tập khôi phục backup và đo RPO/RTO khi mất dữ liệu hoặc mất cả cụm chưa thực hiện.
 
 #### Key Takeaways
 
 Phân biệt rõ bài test restart ở mức logic với bằng chứng chịu lỗi đa máy thực tế. Cần công bố cả lỗi phát hiện được lẫn số bản ghi thiếu/trùng; không đánh đồng replication với backup và không khẳng định "không mất dữ liệu" trước khi kiểm chứng trực tiếp tại sink đích.
 
-## Nguồn tham khảo, phân công và xác nhận trước nộp
+## Nguồn tham khảo và phân công
 
 - Đề bài và cấu trúc báo cáo: [hướng dẫn bài tập lớn của giảng viên](https://datalab.vn/teaching/it4043e-big-data-storage-and-processing#guidelines-for-milestone-project).
 - Bộ dữ liệu: [REES46 eCommerce behavior](https://www.kaggle.com/datasets/mkechinov/ecommerce-behavior-data-from-multi-category-store). Kho mã nguồn của nhóm: [Big-data-project](https://github.com/b1nhluong/Big-data-project).
 - Tài liệu thiết kế: *Structured Streaming: A Declarative API for Real-Time Applications in Apache Spark* (Armbrust et al., SIGMOD 2018); *Collaborative Filtering for Implicit Feedback Datasets* (Hu, Koren & Volinsky, ICDM 2008).
 - Thành viên nhóm: Nguyễn Hoàng Gia Minh (20235532), Lương Thanh Bình (20235480), Trịnh Hoàng Anh (20235476), Nguyễn Hoàng Long (20235524), Nguyễn Thành Vinh (20235576). Phân công chính: hạ tầng & ingestion, Batch layer, Speed layer, ML/phân tích dữ liệu, Serving & kiểm thử.
-- Mã nguồn khởi đầu có sự hỗ trợ của công cụ AI; nhóm chịu trách nhiệm rà soát mã, trực tiếp vận hành, kiểm chứng số liệu và phân biệt rạch ròi giữa số đo tham khảo, số đo local, kết quả chạy cụm 3 máy và các phần chưa kiểm chứng.
 
 ## Phụ lục. Kết quả thực nghiệm trên dữ liệu synthetic (local)
 

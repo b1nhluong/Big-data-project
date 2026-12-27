@@ -1,0 +1,20 @@
+== RF mặc định
+0. BP-768209949-10.42.3.14-1797591909629:blk_1073743496_2674 len=660243 Live_repl=3  [10.42.1.43, 10.42.3.62, 10.42.0.67]
+Status: HEALTHY
+ Average block replication:	3.0
+ Average block group size:	0.0
+replication=3 size=660243
+== Đổi RF 3 -> 2
+Replication 2 set: /shoppulse/config-test/replication.csv
+0. BP-768209949-10.42.3.14-1797591909629:blk_1073743496_2674 len=660243 Live_repl=2  [10.42.0.67, 10.42.3.62]
+Status: HEALTHY
+ Average block replication:	2.0
+ Average block group size:	0.0
+replication=2 size=660243
+== Đổi RF 2 -> 3
+Replication 3 set: /shoppulse/config-test/replication.csv
+0. BP-768209949-10.42.3.14-1797591909629:blk_1073743496_2674 len=660243 Live_repl=3  [10.42.0.67, 10.42.3.62, 10.42.1.43]
+Status: HEALTHY
+ Average block replication:	3.0
+ Average block group size:	0.0
+replication=3 size=660243

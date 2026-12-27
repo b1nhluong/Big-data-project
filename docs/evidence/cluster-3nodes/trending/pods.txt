@@ -1,0 +1,3 @@
+shoppulse-trending-38f3b4a2b98edd7a-exec-1   1/1   Running     0              6m21s   10.42.3.99    k3s-win2   <none>   <none>
+shoppulse-trending-38f3b4a2b98edd7a-exec-2   1/1   Running     0              6m20s   10.42.3.100   k3s-win2   <none>   <none>
+trending-smoke-driver                        1/1   Running     0              7m11s   10.42.3.98    k3s-win2   <none>   <none>

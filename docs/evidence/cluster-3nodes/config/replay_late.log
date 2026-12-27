@@ -1,0 +1,2 @@
+2026-12-26 20:43:33,946 INFO Đọc /data/smoke.csv
+2026-12-26 20:44:20,622 INFO Kết thúc: {'sent': 5222, 'seconds': 46.3, 'events_per_second': 112.8, 'chaos': {'emitted': 5222, 'duplicates': 222, 'delayed': 504, 'max_delay_s': 898.1, 'delayed_beyond_600s': 174, 'delayed_beyond_300s': 329}, 'event_time_mode': 'original', 'delivery_errors': 0}

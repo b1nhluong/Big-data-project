@@ -1,0 +1,42 @@
+{
+ "newest_event": "2019-11-01 00:31:48+00:00",
+ "last_closed_window": "2019-11-01 00:21:48+00:00",
+ "expected_rows": 1050,
+ "spark_rows": 1050,
+ "matched_rows": 1050,
+ "missing": 0,
+ "extra": 0,
+ "windows": 21,
+ "first_window_end": "2019-11-01 00:01:00+00:00",
+ "last_window_end": "2019-11-01 00:21:00+00:00",
+ "redis_products": 50,
+ "redis_equals_last_window": true,
+ "top5_last_window": [
+  {
+   "product_id": 1801881,
+   "score": 61.0,
+   "views": 10
+  },
+  {
+   "product_id": 1004856,
+   "score": 27.0,
+   "views": 16
+  },
+  {
+   "product_id": 4804295,
+   "score": 23.0,
+   "views": 14
+  },
+  {
+   "product_id": 1004873,
+   "score": 21.0,
+   "views": 10
+  },
+  {
+   "product_id": 1005105,
+   "score": 20.0,
+   "views": 12
+  }
+ ]
+}
+TRENDING: ĐẠT

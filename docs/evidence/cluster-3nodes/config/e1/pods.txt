@@ -1,0 +1,2 @@
+cfg-e1-driver                                  1/1   Running     0              6m57s   10.42.3.76   k3s-win2   <none>   <none>
+shoppulse-kpi-minute-4d2472a2b4118d76-exec-1   1/1   Running     0              6m1s    10.42.3.77   k3s-win2   <none>   <none>

@@ -1,0 +1,23 @@
+== Tạo topic 3 partition, RF 3
+WARNING: Due to limitations in metric names, topics with a period ('.') or underscore ('_') could collide. To avoid issues it is best to use either, but not both.
+Created topic shoppulse.cfgdemo.
+600 bản ghi, 200 user:
+p0=159 p1=234 p2=207 
+== Đổi 3 -> 6 partition
+gửi thêm 600 bản ghi cùng 200 user:
+p0=225 p1=354 p2=300 p3=93 p4=114 p5=114 
+== Thử giảm 6 -> 3 (Kafka phải từ chối)
+Error while executing topic command : The topic shoppulse.cfgdemo currently has 6 partition(s); 3 would not be an increase.
+[2026-12-26 20:00:35,004] ERROR org.apache.kafka.common.errors.InvalidPartitionsException: The topic shoppulse.cfgdemo currently has 6 partition(s); 3 would not be an increase.
+== Đổi retention 7 ngày -> 1 giờ
+Completed updating config for topic shoppulse.cfgdemo.
+Dynamic configs for topic shoppulse.cfgdemo are:
+  min.insync.replicas=2 sensitive=false
+  retention.ms=3600000 sensitive=false
+Topic: shoppulse.cfgdemo	TopicId: PbVZAiT5TBKrlPtGIrNpTQ	PartitionCount: 6	ReplicationFactor: 3	Configs: min.insync.replicas=2,retention.ms=3600000,unclean.leader.election.enable=false
+	Topic: shoppulse.cfgdemo	Partition: 0	Leader: 2	Replicas: 2,0,1	Isr: 2,0,1	Elr: 	LastKnownElr: 
+	Topic: shoppulse.cfgdemo	Partition: 1	Leader: 0	Replicas: 0,1,2	Isr: 0,1,2	Elr: 	LastKnownElr: 
+	Topic: shoppulse.cfgdemo	Partition: 2	Leader: 1	Replicas: 1,2,0	Isr: 1,2,0	Elr: 	LastKnownElr: 
+	Topic: shoppulse.cfgdemo	Partition: 3	Leader: 1	Replicas: 1,2,0	Isr: 1,2,0	Elr: 	LastKnownElr: 
+	Topic: shoppulse.cfgdemo	Partition: 4	Leader: 2	Replicas: 2,0,1	Isr: 2,0,1	Elr: 	LastKnownElr: 
+	Topic: shoppulse.cfgdemo	Partition: 5	Leader: 0	Replicas: 0,1,2	Isr: 0,1,2	Elr: 	LastKnownElr: 

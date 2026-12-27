@@ -1,0 +1,78 @@
+26/12/27 22:11:03 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+26/12/27 22:11:09 INFO SparkContext: Running Spark version 3.5.7
+26/12/27 22:11:09 INFO SparkContext: OS info Linux, 6.8.0-155-generic, amd64
+26/12/27 22:11:09 INFO SparkContext: Java version 17.0.16
+26/12/27 22:11:09 INFO ResourceUtils: ==============================================================
+26/12/27 22:11:09 INFO ResourceUtils: No custom resources configured for spark.driver.
+26/12/27 22:11:09 INFO ResourceUtils: ==============================================================
+26/12/27 22:11:09 INFO SparkContext: Submitted application: shoppulse-trending
+26/12/27 22:11:09 INFO ResourceProfile: Default ResourceProfile created, executor resources: Map(cores -> name: cores, amount: 1, script: , vendor: , memory -> name: memory, amount: 1024, script: , vendor: , offHeap -> name: offHeap, amount: 0, script: , vendor: ), task resources: Map(cpus -> name: cpus, amount: 1.0)
+26/12/27 22:11:09 INFO ResourceProfile: Limiting resource is cpus at 1 tasks per executor
+26/12/27 22:11:09 INFO ResourceProfileManager: Added ResourceProfile id: 0
+26/12/27 22:11:09 INFO SecurityManager: Changing view acls to: spark
+26/12/27 22:11:09 INFO SecurityManager: Changing modify acls to: spark
+26/12/27 22:11:09 INFO SecurityManager: Changing view acls groups to: 
+26/12/27 22:11:09 INFO SecurityManager: Changing modify acls groups to: 
+26/12/27 22:11:09 INFO SecurityManager: SecurityManager: authentication disabled; ui acls disabled; users with view permissions: spark; groups with view permissions: EMPTY; users with modify permissions: spark; groups with modify permissions: EMPTY
+26/12/27 22:11:12 INFO Utils: Successfully started service 'sparkDriver' on port 7078.
+26/12/27 22:11:12 INFO SparkEnv: Registering MapOutputTracker
+26/12/27 22:11:13 INFO SparkEnv: Registering BlockManagerMaster
+26/12/27 22:11:13 INFO BlockManagerMasterEndpoint: Using org.apache.spark.storage.DefaultTopologyMapper for getting topology information
+26/12/27 22:11:13 INFO BlockManagerMasterEndpoint: BlockManagerMasterEndpoint up
+26/12/27 22:11:13 INFO SparkEnv: Registering BlockManagerMasterHeartbeat
+26/12/27 22:11:13 INFO DiskBlockManager: Created local directory at /var/data/spark-0b10735a-a18c-49ed-b5f7-2d3d63b49313/blockmgr-4e66a2c6-d7ad-4bfd-a1e8-2e7b630977ed
+26/12/27 22:11:13 INFO MemoryStore: MemoryStore started with capacity 413.9 MiB
+26/12/27 22:11:13 INFO SparkEnv: Registering OutputCommitCoordinator
+26/12/27 22:11:15 INFO JettyUtils: Start Jetty 0.0.0.0:4040 for SparkUI
+26/12/27 22:11:16 INFO Utils: Successfully started service 'SparkUI' on port 4040.
+26/12/27 22:11:17 INFO SparkKubernetesClientFactory: Auto-configuring K8S client using current context from users K8S config file
+26/12/27 22:11:32 INFO ExecutorPodsAllocator: Going to request 2 executors from Kubernetes for ResourceProfile Id: 0, target: 2, known: 0, sharedSlotFromPendingPods: 2147483647.
+26/12/27 22:11:32 INFO ExecutorPodsAllocator: Found 0 reusable PVCs from 0 PVCs
+26/12/27 22:11:33 INFO BasicExecutorFeatureStep: Decommissioning not enabled, skipping shutdown script
+26/12/27 22:11:35 INFO BasicExecutorFeatureStep: Decommissioning not enabled, skipping shutdown script
+26/12/27 22:11:37 INFO Utils: Successfully started service 'org.apache.spark.network.netty.NettyBlockTransferService' on port 7079.
+26/12/27 22:11:37 INFO NettyBlockTransferService: Server created on trending-smoke-8dc52da2b98e58f6-driver-svc.compute.svc 10.42.3.98:7079
+26/12/27 22:11:37 INFO BlockManager: Using org.apache.spark.storage.RandomBlockReplicationPolicy for block replication policy
+26/12/27 22:11:37 INFO BlockManagerMaster: Registering BlockManager BlockManagerId(driver, trending-smoke-8dc52da2b98e58f6-driver-svc.compute.svc, 7079, None)
+26/12/27 22:11:37 INFO BlockManagerMasterEndpoint: Registering block manager trending-smoke-8dc52da2b98e58f6-driver-svc.compute.svc:7079 with 413.9 MiB RAM, BlockManagerId(driver, trending-smoke-8dc52da2b98e58f6-driver-svc.compute.svc, 7079, None)
+26/12/27 22:11:37 INFO BlockManagerMaster: Registered BlockManager BlockManagerId(driver, trending-smoke-8dc52da2b98e58f6-driver-svc.compute.svc, 7079, None)
+26/12/27 22:11:37 INFO BlockManager: Initialized BlockManager: BlockManagerId(driver, trending-smoke-8dc52da2b98e58f6-driver-svc.compute.svc, 7079, None)
+26/12/27 22:12:00 INFO KubernetesClusterSchedulerBackend: SchedulerBackend is ready for scheduling beginning after waiting maxRegisteredResourcesWaitingTime: 30000000000(ns)
+2026-12-27 22:12:04,593 INFO shoppulse.streaming.metrics: Prometheus metrics tại :9108/metrics
+2026-12-27 22:12:21,778 INFO py4j.java_gateway: Callback Server Starting
+2026-12-27 22:12:21,780 INFO py4j.java_gateway: Socket listening on ('127.0.0.1', 40385)
+26/12/27 22:12:22 WARN KafkaSourceProvider: Kafka option 'kafka.group.id' has been set on this query, it is
+ not recommended to set this option. This option is unsafe to use since multiple concurrent
+ queries or sources using the same group id will interfere with each other as they are part
+ of the same consumer group. Restarted queries may also suffer interference from the
+ previous run having the same group id. The user should have only one query per group id,
+ and/or set the option 'kafka.session.timeout.ms' to be very small so that the Kafka
+ consumers from the previous query are marked dead by the Kafka group coordinator before the
+ restarted query starts running.
+    
+26/12/27 22:12:29 WARN ResolveWriteToStream: spark.sql.adaptive.enabled is not supported in streaming DataFrames/Datasets and will be disabled.
+2026-12-27 22:12:33,485 INFO py4j.clientserver: Python Server ready to receive messages
+2026-12-27 22:12:33,486 INFO py4j.clientserver: Received command c on object id p0
+2026-12-27 22:12:33,559 INFO shoppulse.streaming.metrics: Query bắt đầu: trending (e13ff5e3-ab22-4af3-9205-697d8b6cd20f)
+26/12/27 22:12:33 WARN KafkaSourceProvider: Kafka option 'kafka.group.id' has been set on this query, it is
+ not recommended to set this option. This option is unsafe to use since multiple concurrent
+ queries or sources using the same group id will interfere with each other as they are part
+ of the same consumer group. Restarted queries may also suffer interference from the
+ previous run having the same group id. The user should have only one query per group id,
+ and/or set the option 'kafka.session.timeout.ms' to be very small so that the Kafka
+ consumers from the previous query are marked dead by the Kafka group coordinator before the
+ restarted query starts running.
+    
+26/12/27 22:12:38 WARN AdminClientConfig: These configurations '[key.deserializer, value.deserializer, enable.auto.commit, max.poll.records, group.id, auto.offset.reset]' were supplied but are not used yet.
+2026-12-27 22:13:22,470 INFO py4j.clientserver: Received command c on object id p1
+2026-12-27 22:15:05,196 INFO py4j.clientserver: Python Server ready to receive messages
+2026-12-27 22:15:05,211 INFO py4j.clientserver: Received command c on object id p0
+2026-12-27 22:15:11,165 INFO shoppulse.streaming.metrics: [trending] batch=0 rows=2498 in/s=0.0 proc/s=16.5 state=18730 dropped=0
+2026-12-27 22:15:15,042 INFO py4j.clientserver: Received command c on object id p1
+2026-12-27 22:17:04,107 INFO py4j.clientserver: Received command c on object id p0
+2026-12-27 22:17:11,168 INFO shoppulse.streaming.metrics: [trending] batch=1 rows=2496 in/s=16.5 proc/s=21.0 state=34495 dropped=0
+2026-12-27 22:17:14,792 INFO py4j.clientserver: Received command c on object id p1
+2026-12-27 22:17:54,532 INFO py4j.clientserver: Received command c on object id p0
+26/12/27 22:17:55 WARN ExecutorPodsWatchSnapshotSource: Kubernetes client has been closed.
+2026-12-27 22:17:59,362 INFO shoppulse.streaming.metrics: [trending] batch=2 rows=6 in/s=0.1 proc/s=0.1 state=19916 dropped=0
+2026-12-27 22:18:00,362 INFO py4j.clientserver: Closing down clientserver connection

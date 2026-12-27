@@ -1,9 +1,14 @@
 """[TV3] Sản phẩm "đang hot": cửa sổ trượt 10 phút, trượt mỗi 1 phút.
 
 Điểm = tổng trọng số sự kiện (view 1, cart 3, purchase 5, remove -1).
-Mỗi micro-batch lấy cửa sổ mới nhất, chọn top-K và ghi:
-  * Redis ZSET  trending:latest   (API/trang chủ đọc, O(log n))
-  * Cassandra   trending_by_window (lịch sử, dashboard)
+Chỉ xếp hạng cửa sổ ĐÃ ĐÓNG (outputMode append): Spark phát mỗi cửa sổ đúng một lần, khi
+watermark vượt qua giờ kết thúc, kèm mọi sản phẩm trong cửa sổ. Update mode không dùng được ở
+đây: nó chỉ phát sản phẩm vừa đổi điểm, và cửa sổ mới nhất khi đó mới có khoảng 1 phút dữ liệu.
+Đánh đổi: bảng xếp hạng trễ hơn sự kiện mới nhất một khoảng bằng watermark.
+
+Mỗi cửa sổ chọn top-K và ghi:
+  * Redis ZSET  trending:latest   (cửa sổ đóng gần nhất; API/trang chủ đọc, O(log n))
+  * Cassandra   trending_by_window (mọi cửa sổ: lịch sử, dashboard)
 
     spark-submit streaming/trending.py --source kafka --trigger "30 seconds"
 """
@@ -44,11 +49,10 @@ def transform(events: DataFrame, cfg: Config) -> DataFrame:
                     "product_id", "score", "views"))
 
 
-def top_k_latest(batch: DataFrame, k: int) -> DataFrame:
-    latest = batch.agg(F.max("window_end")).first()[0]
-    rank_w = Window.orderBy(F.desc("score"), "product_id")
-    return (batch.filter(F.col("window_end") == F.lit(latest))
-                 .withColumn("rank", F.row_number().over(rank_w)).filter(F.col("rank") <= k)
+def top_k_per_window(batch: DataFrame, k: int) -> DataFrame:
+    """Một micro-batch có thể đóng nhiều cửa sổ cùng lúc nên xếp hạng riêng từng cửa sổ."""
+    rank_w = Window.partitionBy("window_end").orderBy(F.desc("score"), "product_id")
+    return (batch.withColumn("rank", F.row_number().over(rank_w)).filter(F.col("rank") <= k)
                  .withColumn("day", F.to_date("window_end")))
 
 
@@ -60,10 +64,12 @@ def make_writer(cfg: Config):
     def write(batch: DataFrame, batch_id: int) -> None:
         if batch.isEmpty():
             return
-        top = top_k_latest(batch, k).cache()
+        top = top_k_per_window(batch, k).cache()
         sink.write(top, batch_id)
         if use_redis:
-            rows = [(str(r["product_id"]), float(r["score"])) for r in top.collect()]
+            latest = top.agg(F.max("window_end")).first()[0]
+            rows = [(str(r["product_id"]), float(r["score"]))
+                    for r in top.filter(F.col("window_end") == F.lit(latest)).collect()]
             write_topk_redis(redis_client(cfg), "trending:latest", rows)
         top.unpersist()
     return write
@@ -73,7 +79,7 @@ def build(spark, cfg, args):
     events = read_events(spark, cfg, args.source, args.format, args.max_per_trigger,
                          max_files_per_trigger=args.max_files_per_trigger,
                          group_id="shoppulse-trending")
-    writer = (transform(events, cfg).writeStream.queryName("trending").outputMode("update")
+    writer = (transform(events, cfg).writeStream.queryName("trending").outputMode("append")
               .option("checkpointLocation", cfg.checkpoint("trending"))
               .foreachBatch(make_writer(cfg)))
     return apply_trigger(writer, args)

@@ -21,8 +21,8 @@
 
 #### Final Solution
 - **Đa dạng Output Mode & Windowing:**
-  - `append`: `streaming/bronze_sink.py` ghi Parquet có commit log `_spark_metadata`.
-  - `update`: `streaming/kpi_minute.py` (tumbling 1 phút, watermark 10′, `dropDuplicatesWithinWatermark`), `streaming/trending.py` (sliding 10′/1′), `streaming/sessions.py` (stateful).
+  - `append`: `streaming/bronze_sink.py` ghi Parquet có commit log `_spark_metadata`; `streaming/trending.py` (sliding 10′/1′) chỉ phát cửa sổ đã đóng.
+  - `update`: `streaming/kpi_minute.py` (tumbling 1 phút, watermark 10′, `dropDuplicatesWithinWatermark`), `streaming/sessions.py` (stateful).
   - `complete`: `streaming/category_summary.py` phát toàn bộ bảng tổng hợp lũy kế (~14–15 danh mục cấp 1 — kích thước bảng bị chặn nhỏ) sau mỗi trigger.
 - **Quản lý State & Timeout (`streaming/sessions.py`):**
   - Lưu state gọn gồm bộ đếm, danh sách sản phẩm chặn tối đa `MAX_TRACKED_PRODUCTS = 300`, và cờ `bot_flag`.

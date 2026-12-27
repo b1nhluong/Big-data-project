@@ -1,0 +1,17 @@
+== m1000: shuffle=12 executor=2(1g) max/trigger=1000 window=1 minute watermark=10 minutes trigger=now node=k3s-win2 topic=shoppulse.smoke.events
+sparkapplication.sparkoperator.k8s.io/cfg-m1000 created
++314 s | batch=0 rows=999 in/s=0.0 proc/s=6.6 state=1071 dropped=0
++368 s | batch=1 rows=997 in/s=6.6 proc/s=17.2 state=2123 dropped=0
++411 s | batch=2 rows=999 in/s=17.2 proc/s=24.0 state=3154 dropped=0
++449 s | batch=3 rows=999 in/s=24.0 proc/s=24.7 state=3925 dropped=0
++487 s | batch=4 rows=998 in/s=24.6 proc/s=26.4 state=4162 dropped=0
++516 s | batch=5 rows=8 in/s=0.2 proc/s=0.3 state=3363 dropped=0
+== cfg-m1000: COMPLETED sau 522 s; HDFS /shoppulse/config-test/m1000-1226-202511
+root=/shoppulse/config-test/m1000-1226-202511 state=COMPLETED seconds=522
+2026-12-26 20:30:51,210 batch=0 rows=999 in/s=0.0 proc/s=6.6 state=1071 dropped=0
+2026-12-26 20:31:46,727 batch=1 rows=997 in/s=6.6 proc/s=17.2 state=2123 dropped=0
+2026-12-26 20:32:26,837 batch=2 rows=999 in/s=17.2 proc/s=24.0 state=3154 dropped=0
+2026-12-26 20:33:05,332 batch=3 rows=999 in/s=24.0 proc/s=24.7 state=3925 dropped=0
+2026-12-26 20:33:45,676 batch=4 rows=998 in/s=24.6 proc/s=26.4 state=4162 dropped=0
+2026-12-26 20:34:15,092 batch=5 rows=8 in/s=0.2 proc/s=0.3 state=3363 dropped=0
+          29          146             352689 /shoppulse/config-test/m1000-1226-202511/checkpoints/kpi_minute/state
