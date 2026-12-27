@@ -1,8 +1,9 @@
 """[TV3] Bảng tổng hợp lũy kế theo danh mục — minh hoạ outputMode("complete").
 
 Structured Streaming hỗ trợ 3 output mode:
-  * append   -> streaming/bronze_sink.py   (chỉ ghi dòng mới, không tổng hợp)
-  * update   -> streaming/kpi_minute.py, trending.py, sessions.py (chỉ phát nhóm đổi)
+  * append   -> streaming/bronze_sink.py   (chỉ ghi dòng mới, không tổng hợp),
+                streaming/trending.py      (phát mỗi cửa sổ một lần, khi đã đóng)
+  * update   -> streaming/kpi_minute.py, sessions.py (chỉ phát nhóm đổi)
   * complete -> file này: phát TOÀN BỘ bảng kết quả mỗi micro-batch.
 
 Complete mode chỉ phù hợp khi số nhóm bị chặn và nhỏ (~14 danh mục cấp 1),
